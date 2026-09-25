@@ -1049,3 +1049,45 @@ spaces after each escaped newline.
             ddddddddddddddddddd"  # comment 4
 )
 ```
+
+## Octal escapes
+
+Python decodes escapes before concatenating literals. Joining a short octal escape to another
+octal digit changes its value, even across an empty literal.
+
+```py
+x = "\12" "0"
+b"A\0" b"1\0"
+"\1" "2"
+"\1" "" "2"
+f"\1" "2"
+f"{x}\1" "2"
+t"{x}\1" t"2"
+```
+
+A three-digit escape is complete. A non-octal character, an escaped backslash or an intervening
+interpolation also makes the join safe.
+
+```py
+...
+"\123" "4"
+"\12" "8"
+"\1" "a"
+"a\\1" "2"
+"\1" f"{x}2"
+f"\1{x}" "2"
+"\1" f"{x}"
+t"\1{x}" t"2"
+```
+
+```py {data-mdtest="snapshot"}
+...
+"\1234"
+"\128"
+"\1a"
+"a\\12"
+f"\1{x}2"
+f"\1{x}2"
+f"\1{x}"
+t"\1{x}2"
+```

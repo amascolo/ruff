@@ -471,3 +471,39 @@ type A[
     VeryLongTypeNameThatShouldBreakFirstToTheRightBeforeSplitngtinthatExceedsTheWidth
 ] = str
 ```
+
+## Comments on the target of an interpolated string assignment
+
+The trailing comma inside the interpolation prevents flattening the string. We keep the target
+comment when falling back to multiline formatting.
+
+```py
+d[i  # index
+] = f"{
+    g(x,)
+}"
+d[i  # index
+] = f"{
+    g(x,)
+}" "b"
+```
+
+```py {data-mdtest="snapshot"}
+d[
+    i  # index
+] = f"{
+    g(
+        x,
+    )
+}"
+d[
+    i  # index
+] = (
+    f"{
+        g(
+            x,
+        )
+    }"
+    "b"
+)
+```

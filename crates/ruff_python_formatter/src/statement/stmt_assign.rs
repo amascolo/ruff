@@ -613,30 +613,6 @@ impl Format<PyFormatContext<'_>> for FormatStatementsLastExpression<'_> {
                 // Prevent inline comments to be formatted as part of the expression.
                 inline_comments.mark_formatted();
 
-                let last_target = before_operator.memoized();
-                let last_target_breaks = last_target.inspect(f)?.will_break();
-
-                // Don't parenthesize the `value` if it is known that the target will break.
-                // This is mainly a performance optimisation that avoids unnecessary memoization
-                // and using the costly `BestFitting` layout if it is already known that only the last variant
-                // can ever fit because the left breaks.
-                if format_implicit_flat.is_none()
-                    && format_interpolated_string.is_none()
-                    && last_target_breaks
-                {
-                    return write!(
-                        f,
-                        [
-                            last_target,
-                            space(),
-                            operator,
-                            space(),
-                            value.format().with_options(Parentheses::Never),
-                            inline_comments
-                        ]
-                    );
-                }
-
                 let format_value = format_with(|f| {
                     if let Some(format_implicit_flat) = format_implicit_flat.as_ref() {
                         if format_implicit_flat.string().is_interpolated_string() {
@@ -661,6 +637,66 @@ impl Format<PyFormatContext<'_>> for FormatStatementsLastExpression<'_> {
                     }
                 })
                 .memoized();
+
+                // An f/t-string containing an expression with a magic trailing comma, a comment, or a
+                // multiline debug expression cannot be flattened. Use the default layout.
+                // Decide this before inspecting the target, which marks its comments as formatted.
+                //
+                // ```python
+                // aaaa = f"abcd{[
+                //    1,
+                //    2,
+                // ]}" "more"
+                // aaaa, bbbb = t"aaaa {[
+                //     1, 2,
+                // ]} bbbb"
+                // ```
+                if (format_interpolated_string.is_some()
+                    || format_implicit_flat
+                        .as_ref()
+                        .is_some_and(|flat| flat.string().is_interpolated_string()))
+                    && format_value.inspect(f)?.will_break()
+                {
+                    inline_comments.mark_unformatted();
+                    return write!(
+                        f,
+                        [
+                            before_operator,
+                            space(),
+                            operator,
+                            space(),
+                            maybe_parenthesize_expression(
+                                value,
+                                *statement,
+                                Parenthesize::IfBreaks
+                            )
+                        ]
+                    );
+                }
+
+                let last_target = before_operator.memoized();
+                let last_target_breaks = last_target.inspect(f)?.will_break();
+
+                // Don't parenthesize the `value` if it is known that the target will break.
+                // This is mainly a performance optimisation that avoids unnecessary memoization
+                // and using the costly `BestFitting` layout if it is already known that only the last variant
+                // can ever fit because the left breaks.
+                if format_implicit_flat.is_none()
+                    && format_interpolated_string.is_none()
+                    && last_target_breaks
+                {
+                    return write!(
+                        f,
+                        [
+                            last_target,
+                            space(),
+                            operator,
+                            space(),
+                            value.format().with_options(Parentheses::Never),
+                            inline_comments
+                        ]
+                    );
+                }
 
                 // Tries to fit the `left` and the `value` on a single line:
                 // ```python
@@ -747,37 +783,7 @@ impl Format<PyFormatContext<'_>> for FormatStatementsLastExpression<'_> {
                         split_target_flat_value
                     ]
                     .fmt(f)
-                } else if let Some(format_implicit_flat) = &format_implicit_flat {
-                    // F-String containing an expression with a magic trailing comma, a comment, or a
-                    // multiline debug expression should never be joined. Use the default layout.
-                    //
-                    // ```python
-                    // aaaa = f"abcd{[
-                    //    1,
-                    //    2,
-                    // ]}" "more"
-                    // ```
-                    if format_implicit_flat.string().is_interpolated_string()
-                        && format_value.inspect(f)?.will_break()
-                    {
-                        inline_comments.mark_unformatted();
-
-                        return write!(
-                            f,
-                            [
-                                before_operator,
-                                space(),
-                                operator,
-                                space(),
-                                maybe_parenthesize_expression(
-                                    value,
-                                    *statement,
-                                    Parenthesize::IfBreaks
-                                )
-                            ]
-                        );
-                    }
-
+                } else if format_implicit_flat.is_some() {
                     let group_id = f.group_id("optional_parentheses");
                     let format_expanded = format_with(|f| {
                         let f = &mut WithNodeLevel::new(NodeLevel::Expression(Some(group_id)), f);
@@ -897,33 +903,6 @@ impl Format<PyFormatContext<'_>> for FormatStatementsLastExpression<'_> {
                         .fmt(f)
                     }
                 } else if let Some(format_interpolated_string) = &format_interpolated_string {
-                    // F/T-String containing an interpolation with a magic trailing comma, a comment, or a
-                    // multiline debug expression should never be joined. Use the default layout.
-                    //
-                    // ```python
-                    // aaaa, bbbb = t"aaaa {[
-                    //     1, 2,
-                    // ]} bbbb"
-                    // ```
-                    if format_value.inspect(f)?.will_break() {
-                        inline_comments.mark_unformatted();
-
-                        return write!(
-                            f,
-                            [
-                                before_operator,
-                                space(),
-                                operator,
-                                space(),
-                                maybe_parenthesize_expression(
-                                    value,
-                                    *statement,
-                                    Parenthesize::IfBreaks
-                                )
-                            ]
-                        );
-                    }
-
                     let format_interpolated_string =
                         format_with(|f| write!(f, [format_interpolated_string, inline_comments]))
                             .memoized();

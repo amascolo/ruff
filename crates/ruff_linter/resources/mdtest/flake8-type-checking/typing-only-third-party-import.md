@@ -238,6 +238,27 @@ help: Move into type-checking block
 note: This is an unsafe fix and may change runtime behavior
 ```
 
+### Glob patterns
+
+`apps.*.song` exempts `Lyrics` from `apps.music.song`. The glob doesn't match `apps.music.songbook`.
+`*.Model` exempts `Model` even when imported as `Singer`, and `legacy` exempts `Guitarist`.
+
+```toml
+target-version = "py315"
+src = []
+lint.select = ["TC002"]
+lint.flake8-type-checking.exempt-modules = ["legacy", "apps.*.song", "*.Model"]
+```
+
+```py
+from apps.music.song import Lyrics
+# error: [typing-only-third-party-import] "apps.music.songbook.Song"
+from apps.music.songbook import Model as Singer, Song
+from legacy.types import Guitarist
+
+def compose(benji: Guitarist, fede: Singer, lyrics: Lyrics) -> Song: ...
+```
+
 ## Runtime-evaluated base classes
 
 ```toml

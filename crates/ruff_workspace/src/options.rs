@@ -2331,6 +2331,12 @@ fn matches_module_prefix(module: &str, prefix: &str) -> bool {
             .is_some_and(|suffix| suffix.starts_with('.'))
 }
 
+fn parse_type_checking_pattern(pattern: &str, option: &str) -> Result<IdentifierPattern> {
+    IdentifierPattern::new(pattern).with_context(|| {
+        format!("Invalid pattern `{pattern}` in `lint.flake8-type-checking.{option}`")
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, CacheKey)]
 #[serde(untagged)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -2342,11 +2348,7 @@ enum AnnotationSemanticsSelection {
 impl AnnotationSemanticsSelection {
     fn into_patterns(self, option: &str) -> Result<FxHashMap<IdentifierPattern, RuntimeSemantics>> {
         let parse = |(name, semantics): (String, RuntimeSemantics)| {
-            IdentifierPattern::new(&name)
-                .with_context(|| {
-                    format!("Invalid pattern `{name}` in `lint.flake8-type-checking.{option}`")
-                })
-                .map(|pattern| (pattern, semantics))
+            parse_type_checking_pattern(&name, option).map(|pattern| (pattern, semantics))
         };
 
         match self {
@@ -2386,13 +2388,17 @@ pub struct Flake8TypeCheckingOptions {
     )]
     strict: Option<bool>,
 
-    /// Exempt certain modules from needing to be moved into type-checking
-    /// blocks.
+    /// Exempt imports from being moved into type-checking blocks.
+    ///
+    /// Glob patterns match the full import name and each dotted prefix.
+    /// For example, `from apps.shop.choices import Color` matches `apps`,
+    /// `apps.*.choices`, and `*.Color`. The `*` wildcard can span dots.
+    /// See the [`glob` documentation](https://docs.rs/glob/latest/glob/struct.Pattern.html) for supported syntax.
     #[option(
         default = "[\"typing\"]",
         value_type = "list[str]",
         example = r#"
-            exempt-modules = ["typing", "typing_extensions"]
+            exempt-modules = ["typing", "typing_extensions", "apps.*.choices"]
         "#
     )]
     exempt_modules: Option<Vec<String>>,
@@ -2551,7 +2557,10 @@ impl Flake8TypeCheckingOptions {
             strict: self.strict.unwrap_or(false),
             exempt_modules: self
                 .exempt_modules
-                .unwrap_or_else(|| vec!["typing".to_string()]),
+                .unwrap_or_else(|| vec!["typing".to_string()])
+                .iter()
+                .map(|pattern| parse_type_checking_pattern(pattern, "exempt-modules"))
+                .collect::<Result<_>>()?,
             runtime_evaluated_base_classes: self
                 .runtime_evaluated_base_classes
                 .unwrap_or_default()

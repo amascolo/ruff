@@ -6423,3 +6423,24 @@ fn invalid_runtime_evaluated_pattern() -> Result<()> {
 
     Ok(())
 }
+
+#[test]
+fn invalid_exempt_module_pattern() -> Result<()> {
+    let test = CliTest::with_file(
+        "ruff.toml",
+        r#"lint.flake8-type-checking.exempt-modules = ["apps.["]"#,
+    )?;
+
+    assert_cmd_snapshot!(test.check_command().arg("."), @"
+    success: false
+    exit_code: 2
+    ----- stdout -----
+
+    ----- stderr -----
+    ruff failed
+      Cause: Invalid pattern `apps.[` in `lint.flake8-type-checking.exempt-modules`
+      Cause: Pattern syntax error near position 5: invalid range pattern
+    ");
+
+    Ok(())
+}

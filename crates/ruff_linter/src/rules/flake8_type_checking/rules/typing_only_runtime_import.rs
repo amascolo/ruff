@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
 use anyhow::Result;
+use compact_str::ToCompactString;
 use rustc_hash::FxHashMap;
 
 use ruff_macros::{ViolationMetadata, derive_message_formats};
@@ -18,6 +19,7 @@ use crate::rules::flake8_type_checking::helpers::{
 };
 use crate::rules::flake8_type_checking::imports::ImportBinding;
 use crate::rules::isort::{ImportSection, ImportType, categorize};
+use crate::settings::types::IdentifierPattern;
 use crate::{Edit, Fix, FixAvailability, Violation};
 
 /// ## What it does
@@ -404,14 +406,8 @@ pub(crate) fn typing_only_runtime_import(
         let qualified_name = import.qualified_name();
 
         if is_exempt(
-            &qualified_name.to_string(),
-            &checker
-                .settings()
-                .flake8_type_checking
-                .exempt_modules
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>(),
+            &qualified_name.to_compact_string(),
+            &checker.settings().flake8_type_checking.exempt_modules,
         ) {
             continue;
         }
@@ -596,9 +592,9 @@ fn is_implicit_import(this: &Binding, that: &Binding) -> bool {
 }
 
 /// Return `true` if `name` is exempt from typing-only enforcement.
-fn is_exempt(mut name: &str, exempt_modules: &[&str]) -> bool {
+fn is_exempt(mut name: &str, exempt_modules: &[IdentifierPattern]) -> bool {
     loop {
-        if exempt_modules.contains(&name) {
+        if exempt_modules.iter().any(|pattern| pattern.matches(name)) {
             return true;
         }
         let Some((parent, _)) = name.rsplit_once('.') else {

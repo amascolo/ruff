@@ -57,7 +57,7 @@ impl Display for RuntimeSemantics {
 #[derive(Debug, Clone, CacheKey)]
 pub struct Settings {
     pub strict: bool,
-    pub exempt_modules: Vec<String>,
+    pub exempt_modules: Vec<IdentifierPattern>,
     pub runtime_evaluated_base_classes: FxHashMap<IdentifierPattern, RuntimeSemantics>,
     pub runtime_evaluated_decorators: FxHashMap<IdentifierPattern, RuntimeSemantics>,
     pub quote_annotations: bool,
@@ -67,7 +67,9 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             strict: false,
-            exempt_modules: vec!["typing".to_string(), "typing_extensions".to_string()],
+            exempt_modules: ["typing", "typing_extensions"]
+                .map(|name| IdentifierPattern::Literal(name.into()))
+                .into(),
             runtime_evaluated_base_classes: FxHashMap::default(),
             runtime_evaluated_decorators: FxHashMap::default(),
             quote_annotations: false,

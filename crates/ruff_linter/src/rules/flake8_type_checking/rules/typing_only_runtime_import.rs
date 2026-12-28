@@ -596,18 +596,15 @@ fn is_implicit_import(this: &Binding, that: &Binding) -> bool {
 }
 
 /// Return `true` if `name` is exempt from typing-only enforcement.
-fn is_exempt(name: &str, exempt_modules: &[&str]) -> bool {
-    let mut name = name;
+fn is_exempt(mut name: &str, exempt_modules: &[&str]) -> bool {
     loop {
         if exempt_modules.contains(&name) {
             return true;
         }
-        match name.rfind('.') {
-            Some(idx) => {
-                name = &name[..idx];
-            }
-            None => return false,
-        }
+        let Some((parent, _)) = name.rsplit_once('.') else {
+            return false;
+        };
+        name = parent;
     }
 }
 

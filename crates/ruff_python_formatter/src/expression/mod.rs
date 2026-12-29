@@ -183,9 +183,11 @@ impl FormatRule<Expr, PyFormatContext<'_>> for FormatExpr {
 ///     ) # comment trailing outer
 /// ]
 /// ```
-/// we want to keep the inner an outer comments outside the parentheses and the inner ones inside.
+/// we want to keep outer comments outside the parentheses and inner ones inside.
 /// This is independent of whether they are own line or end-of-line comments, though end-of-line
 /// comments can become own line comments when we discard nested parentheses.
+/// When the output has no enclosing parentheses, we move all leading comments inside to preserve
+/// line continuation.
 ///
 /// Style decision: When there are multiple nested parentheses around an expression, we consider the
 /// outermost parentheses the relevant ones and discard the others.
@@ -216,9 +218,15 @@ fn format_with_parentheses_comments(
         parentheses_iterator(expression.into(), None, f.context().tokens()).last();
 
     let (leading_split, trailing_split) = if let Some(range_with_parens) = range_with_parens {
-        let leading_split = node_comments
-            .leading
-            .partition_point(|comment| comment.start() < range_with_parens.start());
+        // If the output has no enclosing parentheses, a comment before the opening `(` can end
+        // the logical line early, as in `value = yield  # comment`.
+        let leading_split = if f.context().node_level().is_parenthesized() {
+            node_comments
+                .leading
+                .partition_point(|comment| comment.start() < range_with_parens.start())
+        } else {
+            0
+        };
         let trailing_split = node_comments
             .trailing
             .partition_point(|comment| comment.start() < range_with_parens.end());

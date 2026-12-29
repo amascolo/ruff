@@ -69,3 +69,25 @@ def foo():
 
     yield (yield from l)
 ```
+
+Moving comments inside the parentheses keeps the iterable attached to `yield from`.
+
+```py
+def delegate(items):
+    result = (yield from
+        # Delegate
+        (items))
+    result = (yield from  # Delegate again
+        (items))
+```
+
+```py {data-mdtest="snapshot"}
+def delegate(items):
+    result = yield from (
+        # Delegate
+        items
+    )
+    result = yield from (  # Delegate again
+        items
+    )
+```

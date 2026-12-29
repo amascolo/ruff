@@ -300,3 +300,36 @@ result = yield (
 
 print((yield x))
 ```
+
+A comment after `yield` must stay on the same logical line as the value. An enclosing pair of
+parentheses can already provide that continuation.
+
+```py
+def send():
+    reply = (yield  # Send one
+        (1))
+    reply = (yield
+        # Send two
+        (2))
+    reply = (yield (1))
+    print((yield  # Send three
+        (3)))
+```
+
+```py {data-mdtest="snapshot"}
+def send():
+    reply = yield (  # Send one
+        1
+    )
+    reply = yield (
+        # Send two
+        2
+    )
+    reply = yield (1)
+    print(
+        (
+            yield # Send three
+            (3)
+        )
+    )
+```

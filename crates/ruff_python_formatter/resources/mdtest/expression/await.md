@@ -177,3 +177,28 @@ test_data = await (
     .to_list()
 )
 ```
+
+When we remove the parentheses around an `await` expression, comments after `await` move inside
+the operand's parentheses in source order.
+
+```py
+async def run():
+    result = (await  # Wait
+        (  # Start work
+            work()))
+    return (await
+        # Finish
+        (finish(result)))
+```
+
+```py {data-mdtest="snapshot"}
+async def run():
+    result = await (  # Wait
+        # Start work
+        work()
+    )
+    return await (
+        # Finish
+        finish(result)
+    )
+```

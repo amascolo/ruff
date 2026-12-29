@@ -37,8 +37,9 @@ Documentation examples run against both ends of Ruff's supported Python range. I
 Each attempt samples a source and a diagnostic, then changes an expression, statement or token
 boundary nearby. It also varies preview mode. Suppression examples keep other rules enabled
 because they may be needed to trigger the diagnostic. A hit means the rule fired somewhere in
-the changed file. Attempts include rejected and repeated inputs. Coverage counts exclude
-unmodified examples, which are checked separately when sampled.
+the changed file. The budget includes rejected and repeated attempts. The runner counts
+each mutation edit once per seed and preview mode. It checks unmodified examples separately
+when sampled and excludes them from the counts.
 
 The runner applies each safe or unsafe fix independently. It skips display-only suggestions.
 `InvalidEdit` means a proposed edit introduced a syntax diagnostic. `InvalidOutput` means the

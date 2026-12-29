@@ -16,10 +16,11 @@ use ruff_linter::FixAvailability;
 use ruff_linter::codes::Category;
 use ruff_linter::registry::{LintSource, Rule};
 use ruff_linter::settings::LinterSettings;
-use ruff_text_size::TextRange;
+use ruff_text_size::{Ranged, TextRange};
 use strum::IntoEnumIterator;
 
 use check::{Kind, SYNTAX_RULES, check, lint};
+use mutate::Sites;
 use seeds::Seed;
 
 fn main() -> Result<()> {
@@ -117,6 +118,7 @@ fn main() -> Result<()> {
         .collect();
     let mut missing = Vec::new();
     let mut fixed = 0;
+    let mut checked = 0;
     let mut valid = 0;
     let mut hits = 0;
     let mut reviews = 0;
@@ -125,14 +127,16 @@ fn main() -> Result<()> {
             missing.push(rule.name_and_code().to_string());
         }
         fixed += usize::from(report.fixes > 0);
+        checked += report.checked;
         valid += report.valid;
         hits += report.hits;
         if !report.findings.is_empty() || filtered {
             writeln!(
                 out,
-                "{} seeds={} valid={} hits={} fixes={}",
+                "{} seeds={} checked={} valid={} hits={} fixes={}",
                 rule.name_and_code(),
                 index.get(&rule).map_or(0, Vec::len),
+                report.checked,
                 report.valid,
                 report.hits,
                 report.fixes
@@ -153,7 +157,7 @@ fn main() -> Result<()> {
     }
     writeln!(
         out,
-        "{}/{} rules hit, {} with fixes, {valid} valid mutations, {hits} hits, {failures} failures, {reviews} for review",
+        "{}/{} rules hit, {} with fixes, {checked} checked, {valid} valid mutations, {hits} hits, {failures} failures, {reviews} for review",
         selected.len() - missing.len(),
         selected.len(),
         fixed
@@ -170,6 +174,7 @@ struct Target<'a> {
 
 #[derive(Default)]
 struct Report {
+    checked: usize,
     hits: usize,
     valid: usize,
     fixes: usize,
@@ -183,15 +188,29 @@ fn search(rule: Rule, targets: &[Target], config: &ProptestConfig) -> Report {
     }
     let mut runner = TestRunner::new(config.clone());
     let rng = runner.rng();
+    let mut baselines = HashSet::new();
     let mut seen = HashSet::new();
+    let mut sites = HashMap::new();
     // Generate in order so the same seed reproduces across thread counts and rule filters.
     let mut cases = (0..config.cases).filter_map(|case| {
         let i = rng.random_range(0..targets.len());
         let Target { seed, ranges } = &targets[i];
         let range = ranges[rng.random_range(0..ranges.len())];
-        let code = mutate::mutate(&seed.code, range, rng)?;
+        let sites = sites
+            .entry((i, range))
+            .or_insert_with(|| Sites::new(&seed.code, range))
+            .as_ref()?;
+        let edit = sites.mutate(&seed.code, rng)?;
         let preview = rule.is_preview() || (!rule.is_deprecated() && rng.random());
-        Some((case, *seed, code, preview, seen.insert((i, preview))))
+        if !seen.insert((i, preview, edit.clone())) {
+            return None;
+        }
+        let mut code = seed.code.clone();
+        code.replace_range(
+            edit.start().to_usize()..edit.end().to_usize(),
+            edit.content()?,
+        );
+        Some((case, *seed, code, preview, baselines.insert((i, preview))))
     });
     loop {
         let batch: Vec<_> = cases.by_ref().take(128).collect();
@@ -213,6 +232,7 @@ fn search(rule: Rule, targets: &[Target], config: &ProptestConfig) -> Report {
                     report.record(rule, seed, &settings, &seed.code, None, finding);
                 }
             }
+            report.checked += 1;
             report.valid += usize::from(outcome.valid);
             report.hits += usize::from(outcome.hit);
             report.fixes += outcome.fixes;

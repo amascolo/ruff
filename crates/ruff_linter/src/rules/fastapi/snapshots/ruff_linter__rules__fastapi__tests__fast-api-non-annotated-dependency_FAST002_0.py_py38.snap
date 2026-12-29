@@ -287,3 +287,26 @@ FAST002 FastAPI dependency without `Annotated`
     |
 help: Replace with `typing_extensions.Annotated`
 info: Automatic fix is unavailable because a required parameter would follow an optional parameter. Consider reordering arguments to enable the fix.
+
+FAST002 FastAPI dependency without `Annotated`
+   --> FAST002_0.py:121:5
+    |
+119 | @app.get("/items/")
+120 | async def read_items(
+121 |     user: User = Depends((dependency := get_current_user)),
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+122 |     *,
+123 |     limit: int = Query(10, le=(maximum := 100)),
+    |
+help: Replace with `typing_extensions.Annotated`
+
+FAST002 FastAPI dependency without `Annotated`
+   --> FAST002_0.py:123:5
+    |
+121 |     user: User = Depends((dependency := get_current_user)),
+122 |     *,
+123 |     limit: int = Query(10, le=(maximum := 100)),
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+124 | ): ...
+    |
+help: Replace with `typing_extensions.Annotated`

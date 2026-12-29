@@ -1,6 +1,6 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast as ast;
-use ruff_python_ast::helpers::map_callable;
+use ruff_python_ast::helpers::{any_over_expr, map_callable};
 use ruff_python_semantic::Modules;
 use ruff_text_size::Ranged;
 
@@ -209,6 +209,11 @@ fn check_parameter(checker: &Checker, parameter: &ast::Parameter, seen_default: 
         },
         parameter.range,
     );
+
+    // Deferred annotations forbid assignment expressions, including on Python 3.14+.
+    if any_over_expr(default, ast::Expr::is_named_expr) {
+        return;
+    }
 
     let dependency_call = DependencyCall::from_expression(default);
     let try_generate_fix = || {

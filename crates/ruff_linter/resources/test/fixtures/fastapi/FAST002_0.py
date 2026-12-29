@@ -114,3 +114,11 @@ def handler6(
     d: str = Depends(get_one),  # noqa: FAST002
     e: str = Depends(get_two),
 ): ...
+
+# Assignment expressions cannot move into deferred annotations.
+@app.get("/items/")
+async def read_items(
+    user: User = Depends((dependency := get_current_user)),
+    *,
+    limit: int = Query(10, le=(maximum := 100)),
+): ...

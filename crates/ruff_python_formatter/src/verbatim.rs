@@ -945,13 +945,7 @@ pub(crate) fn write_suppressed_clause_header(
         ]
     )?;
 
-    let comments = f.context().comments();
-    header.visit(&mut |child| {
-        for comment in comments.leading_trailing(child) {
-            comment.mark_formatted();
-        }
-        comments.mark_verbatim_node_comments_formatted(child);
-    });
+    header.mark_verbatim_comments_formatted(f.context().comments(), range);
 
     Ok(())
 }

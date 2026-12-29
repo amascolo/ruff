@@ -379,6 +379,18 @@ if ( # trailing open parentheses comment
     pass
 ```
 
+## Comments on the opening parenthesis of `with`
+
+The comment after `(` keeps its spacing even when only the header is skipped.
+
+```py
+async def process(lock):
+    async with ( # Acquire the lock
+        lock
+    ):  # fmt: skip
+        await work()
+```
+
 ## Definitions with type parameters
 
 Skipping a class header preserves the spaces in `[ T ]`, even across multiple lines. We still

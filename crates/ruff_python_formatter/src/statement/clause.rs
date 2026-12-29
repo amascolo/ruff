@@ -8,7 +8,9 @@ use ruff_python_trivia::{SimpleToken, SimpleTokenKind, SimpleTokenizer};
 use ruff_source_file::LineRanges;
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
-use crate::comments::{SourceComment, leading_alternate_branch_comments, trailing_comments};
+use crate::comments::{
+    Comments, SourceComment, leading_alternate_branch_comments, trailing_comments,
+};
 use crate::statement::suite::{SuiteKind, as_only_an_ellipsis};
 use crate::verbatim::{verbatim_text, write_suppressed_clause_header};
 use crate::{has_skip_comment, prelude::*};
@@ -104,8 +106,30 @@ impl<'a> ClauseHeader<'a> {
         Ok(TextRange::new(keyword_range.start(), colon.end()))
     }
 
-    /// Visits the nodes in the case header.
-    pub(crate) fn visit<F>(self, visitor: &mut F)
+    /// Marks comments on header children and dangling comments in the verbatim range as formatted.
+    pub(crate) fn mark_verbatim_comments_formatted(
+        self,
+        comments: &Comments<'a>,
+        range: TextRange,
+    ) {
+        // A comment on the opening parenthesis of `with` belongs to the statement itself.
+        // Comments after the colon or on sibling clauses are printed separately.
+        for comment in comments.dangling(self) {
+            if range.contains_range(comment.range()) {
+                comment.mark_formatted();
+            }
+        }
+
+        self.visit(&mut |child| {
+            for comment in comments.leading_trailing(child) {
+                comment.mark_formatted();
+            }
+            comments.mark_verbatim_node_comments_formatted(child);
+        });
+    }
+
+    /// Visits the nodes in the clause header.
+    fn visit<F>(self, visitor: &mut F)
     where
         F: FnMut(AnyNodeRef),
     {
@@ -764,33 +788,22 @@ fn write_suppressed_clause(
 
     let comments = f.context().comments().clone();
 
-    let clause_end = last_child_in_clause.end();
+    let range = TextRange::new(clause_start, last_child_in_clause.end());
 
     // Write the outer comments and format the node as verbatim
     write!(
         f,
         [
             source_position(clause_start),
-            verbatim_text(TextRange::new(clause_start, clause_end)),
-            source_position(clause_end),
+            verbatim_text(range),
+            source_position(range.end()),
             trailing_comments(comments.trailing(last_child_in_clause)),
             hard_line_break()
         ]
     )?;
 
-    // We mark comments in the header as formatted as in
-    // the implementation of [`write_suppressed_clause_header`].
-    //
-    // Note that the header may be multi-line and contain
-    // various comments since we only require that the range
-    // starting at the _colon_ and ending at the `# fmt: skip`
-    // fits on one line.
-    header.visit(&mut |child| {
-        for comment in comments.leading_trailing(child) {
-            comment.mark_formatted();
-        }
-        comments.mark_verbatim_node_comments_formatted(child);
-    });
+    // The header can span multiple lines because only the colon and body must fit on one line.
+    header.mark_verbatim_comments_formatted(&comments, range);
 
     // Similarly we mark the comments in the body as formatted.
     // Note that the trailing comments for the last child in the

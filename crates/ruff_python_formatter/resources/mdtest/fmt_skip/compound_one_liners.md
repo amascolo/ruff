@@ -285,6 +285,14 @@ else:
     print("this")
 ```
 
+Skipping the loop preserves the comment on the `else` clause.
+
+```py
+for item in items: process(item)  # fmt: skip
+else:  # No more items
+    finish()
+```
+
 Putting the directive on `else` instead lets us expand the loop body and keep
 `else: print("this")` together.
 
@@ -351,6 +359,14 @@ if (
 if (
 	long_condition
 ):  a     +     b  # fmt: skip
+```
+
+We preserve the spacing before the comment on the opening parenthesis.
+
+```py
+with ( # Read the input
+    open(path) as source
+): data = source.read()  # fmt: skip
 ```
 
 ## Indented comments

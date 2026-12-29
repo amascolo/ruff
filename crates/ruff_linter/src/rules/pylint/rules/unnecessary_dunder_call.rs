@@ -1,6 +1,8 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
+use ruff_python_ast::token::parenthesized_range;
 use ruff_python_ast::{self as ast, Expr, OperatorPrecedence, Stmt};
 use ruff_python_semantic::SemanticModel;
+use ruff_source_file::LineRanges;
 use ruff_text_size::Ranged;
 
 use crate::checkers::ast::Checker;
@@ -143,23 +145,35 @@ pub(crate) fn unnecessary_dunder_call(checker: &Checker, call: &ast::ExprCall) {
     let mut title: Option<String> = None;
 
     if let Some(dunder) = DunderReplacement::from_method(attr) {
+        let receiver = |precedence| {
+            let locator = checker.locator();
+            // Keep parentheses needed for grouping or implicit line continuation.
+            if let Some(range) = parenthesized_range(
+                value.as_ref().into(),
+                call.func.as_ref().into(),
+                checker.tokens(),
+            ) && (OperatorPrecedence::from_expr(value) <= precedence
+                || locator.contains_line_break(range))
+            {
+                return locator.slice(range);
+            }
+            locator.slice(value.as_ref())
+        };
+
         match (&*call.arguments.args, dunder) {
             ([], DunderReplacement::Builtin(replacement, message)) => {
                 if !checker.semantic().has_builtin_binding(replacement) {
                     return;
                 }
                 fixed = Some((
-                    format!(
-                        "{}({})",
-                        replacement,
-                        checker.locator().slice(value.as_ref()),
-                    ),
+                    // Only `yield` and `yield from` require grouping as a sole argument.
+                    format!("{replacement}({})", receiver(OperatorPrecedence::Yield)),
                     OperatorPrecedence::CallAttribute,
                 ));
                 title = Some(message.to_string());
             }
             ([arg], DunderReplacement::Operator(replacement, message, precedence)) => {
-                let value_slice = checker.locator().slice(value.as_ref());
+                let value_slice = receiver(precedence);
                 let arg_slice = checker.locator().slice(arg);
 
                 if OperatorPrecedence::from_expr(arg) > precedence {
@@ -179,7 +193,7 @@ pub(crate) fn unnecessary_dunder_call(checker: &Checker, call: &ast::ExprCall) {
                 title = Some(message.to_string());
             }
             ([arg], DunderReplacement::ROperator(replacement, message, precedence)) => {
-                let value_slice = checker.locator().slice(value.as_ref());
+                let value_slice = receiver(precedence);
                 let arg_slice = checker.locator().slice(arg);
 
                 if OperatorPrecedence::from_expr(arg) > precedence {

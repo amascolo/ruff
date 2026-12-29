@@ -340,7 +340,7 @@ help: Use `-` operator
    |
 42 | # snapshot: unnecessary-dunder-call
    - print((5 - a).__sub__(1))  # PLC2801
-43 + print(5 - a - 1)  # PLC2801
+43 + print((5 - a) - 1)  # PLC2801
 44 | # snapshot: unnecessary-dunder-call
    |
 note: This is an unsafe fix and may change runtime behavior
@@ -354,7 +354,7 @@ help: Use `-` operator
    |
 44 | # snapshot: unnecessary-dunder-call
    - print(-(5 - a).__sub__(1))  # PLC2801
-45 + print(-(5 - a - 1))  # PLC2801
+45 + print(-((5 - a) - 1))  # PLC2801
 46 | # snapshot: unnecessary-dunder-call
    |
 note: This is an unsafe fix and may change runtime behavior
@@ -368,7 +368,7 @@ help: Use `-` operator
    |
 46 | # snapshot: unnecessary-dunder-call
    - print(-(-5 - a).__sub__(1))  # PLC2801
-47 + print(-(-5 - a - 1))  # PLC2801
+47 + print(-((-5 - a) - 1))  # PLC2801
 48 | # snapshot: unnecessary-dunder-call
    |
 note: This is an unsafe fix and may change runtime behavior
@@ -1164,5 +1164,151 @@ help: Use `@=` operator
     - foo.__imatmul__(foo)  # PLC2801
 205 + foo @= foo  # PLC2801
     |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+## Receiver parentheses
+
+Keep parentheses when removing them would change how the operator binds or create a
+chained comparison.
+
+```py
+def check(values):
+    # snapshot: unnecessary-dunder-call
+    return (value := next(values)).__gt__(2)
+
+def compare(values):
+    # snapshot: unnecessary-dunder-call
+    return (yield from values).__gt__(2)
+
+# snapshot: unnecessary-dunder-call
+(lambda: "abc").__contains__("a")
+# snapshot: unnecessary-dunder-call
+(a < b).__eq__(c)
+# snapshot: unnecessary-dunder-call
+(a - b).__rsub__(c)
+```
+
+```snapshot
+error[PLC2801]: Unnecessary dunder call to `__gt__`. Use `>` operator.
+ --> src/mdtest_snippet.py:3:12
+  |
+3 |     return (value := next(values)).__gt__(2)
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Use `>` operator
+  |
+2 |     # snapshot: unnecessary-dunder-call
+  -     return (value := next(values)).__gt__(2)
+3 +     return (value := next(values)) > 2
+4 |
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PLC2801]: Unnecessary dunder call to `__gt__`. Use `>` operator.
+ --> src/mdtest_snippet.py:7:12
+  |
+7 |     return (yield from values).__gt__(2)
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Use `>` operator
+  |
+6 |     # snapshot: unnecessary-dunder-call
+  -     return (yield from values).__gt__(2)
+7 +     return (yield from values) > 2
+8 |
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PLC2801]: Unnecessary dunder call to `__contains__`. Use `in` operator.
+  --> src/mdtest_snippet.py:10:1
+   |
+10 | (lambda: "abc").__contains__("a")
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Use `in` operator
+   |
+9  | # snapshot: unnecessary-dunder-call
+   - (lambda: "abc").__contains__("a")
+10 + "a" in (lambda: "abc")
+11 | # snapshot: unnecessary-dunder-call
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PLC2801]: Unnecessary dunder call to `__eq__`. Use `==` operator.
+  --> src/mdtest_snippet.py:12:1
+   |
+12 | (a < b).__eq__(c)
+   | ^^^^^^^^^^^^^^^^^
+help: Use `==` operator
+   |
+11 | # snapshot: unnecessary-dunder-call
+   - (a < b).__eq__(c)
+12 + (a < b) == c
+13 | # snapshot: unnecessary-dunder-call
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PLC2801]: Unnecessary dunder call to `__rsub__`. Use `-` operator.
+  --> src/mdtest_snippet.py:14:1
+   |
+14 | (a - b).__rsub__(c)
+   | ^^^^^^^^^^^^^^^^^^^
+help: Use `-` operator
+   |
+13 | # snapshot: unnecessary-dunder-call
+   - (a - b).__rsub__(c)
+14 + c - (a - b)
+15 | # snapshot: unnecessary-dunder-call
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+Parentheses can also allow line breaks and comments inside the receiver.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: unnecessary-dunder-call
+(a *  # scale
+ b).__add__(c)
+```
+
+```snapshot
+error[PLC2801]: Unnecessary dunder call to `__add__`. Use `+` operator.
+  --> src/mdtest_snippet.py:16:1
+   |
+16 | / (a *  # scale
+17 | |  b).__add__(c)
+   | |______________^
+help: Use `+` operator
+   |
+16 | (a *  # scale
+   -  b).__add__(c)
+17 +  b) + c
+18 | def size():
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->
+
+A `yield` expression also needs parentheses inside a builtin call.
+
+```py
+def size():
+    # snapshot: unnecessary-dunder-call
+    return (yield).__len__()
+```
+
+```snapshot
+error[PLC2801]: Unnecessary dunder call to `__len__`. Use `len()` builtin.
+  --> src/mdtest_snippet.py:20:12
+   |
+20 |     return (yield).__len__()
+   |            ^^^^^^^^^^^^^^^^^
+help: Use `len()` builtin
+   |
+19 |     # snapshot: unnecessary-dunder-call
+   -     return (yield).__len__()
+20 +     return len((yield))
+   |
 note: This is an unsafe fix and may change runtime behavior
 ```

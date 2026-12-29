@@ -1,4 +1,5 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
+use ruff_python_ast::helpers::any_over_expr;
 use ruff_python_ast::{
     self as ast, Arguments, Expr, ExprContext, Identifier, Keyword, Stmt, Suite,
 };
@@ -32,6 +33,10 @@ use crate::{Applicability, Edit, Fix, FixAvailability, Violation};
 ///   if the class-based syntax was used
 /// - [Dunder names] such as `__int__` that can confuse type checkers if they're used
 ///   with the class-based syntax.
+///
+/// The rule also skips field types that contain assignment expressions. Moving
+/// them into class annotations can change where names are bound or cause a
+/// syntax error.
 ///
 /// ## Example
 /// ```python
@@ -147,8 +152,13 @@ fn match_typed_dict_assign<'a>(
 }
 
 /// Generate a [`Stmt::AnnAssign`] representing the provided field definition.
-fn create_field_assignment_stmt(field: &str, annotation: &Expr) -> Stmt {
-    ast::StmtAnnAssign {
+fn create_field_assignment_stmt(field: &str, annotation: &Expr) -> Option<Stmt> {
+    // A named expression can be illegal in an annotation or bind its name in the class scope.
+    if any_over_expr(annotation, Expr::is_named_expr) {
+        return None;
+    }
+
+    let assignment = ast::StmtAnnAssign {
         target: Box::new(
             ast::ExprName {
                 id: field.into(),
@@ -163,8 +173,8 @@ fn create_field_assignment_stmt(field: &str, annotation: &Expr) -> Stmt {
         simple: true,
         range: TextRange::default(),
         node_index: ruff_python_ast::AtomicNodeIndex::NONE,
-    }
-    .into()
+    };
+    Some(assignment.into())
 }
 
 /// Generate a `StmtKind:ClassDef` statement based on the provided body, keywords, and base class.
@@ -212,7 +222,7 @@ fn fields_from_dict_literal(items: &[ast::DictItem]) -> Option<Suite> {
                     if field.to_str().starts_with("__") {
                         return None;
                     }
-                    Some(create_field_assignment_stmt(field.to_str(), value))
+                    create_field_assignment_stmt(field.to_str(), value)
                 }
                 _ => None,
             })
@@ -249,12 +259,7 @@ fn fields_from_keywords(keywords: &[Keyword]) -> Option<Suite> {
 
     keywords
         .iter()
-        .map(|keyword| {
-            keyword
-                .arg
-                .as_ref()
-                .map(|field| create_field_assignment_stmt(field, &keyword.value))
-        })
+        .map(|keyword| create_field_assignment_stmt(keyword.arg.as_ref()?, &keyword.value))
         .collect()
 }
 

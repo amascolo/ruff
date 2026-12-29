@@ -379,3 +379,46 @@ WithPrivate = TypedDict("WithPrivate", {"__x": int})
 
 WithDunder = TypedDict("WithDunder", {"__x__": int})
 ```
+
+## Assignment expressions in field types
+
+Python 3.14 and later reject assignment expressions in annotations, even when nested inside a type.
+
+```py
+from typing import TypedDict
+
+Bounds = TypedDict("Bounds", {"low": (Number := int | float), "high": Number})
+Records = TypedDict("Records", dict(ids=list[(Id := int)]))
+```
+
+## Assignment expressions with postponed annotations
+
+Python 3.11 also rejects assignment expressions in postponed annotations.
+
+```toml
+target-version = "py311"
+lint.select = ["UP013"]
+```
+
+```py
+from __future__ import annotations
+from typing import TypedDict
+
+Point = TypedDict("Point", x=(Coordinate := float), y=Coordinate)
+```
+
+## Assignment expressions with eagerly evaluated annotations
+
+On Python 3.13, the conversion would bind `Number` in the class instead of the module.
+
+```toml
+target-version = "py313"
+lint.select = ["UP013"]
+```
+
+```py
+from typing import TypedDict
+
+Measurement = TypedDict("Measurement", {"value": (Number := int | float)})
+default: Number = 0
+```

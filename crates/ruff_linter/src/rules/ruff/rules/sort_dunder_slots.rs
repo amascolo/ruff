@@ -4,6 +4,8 @@ use itertools::izip;
 
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast as ast;
+use ruff_python_ast::helpers::any_over_expr;
+use ruff_python_ast::token::{Tokens, parenthesized_range};
 use ruff_python_semantic::Binding;
 use ruff_source_file::LineRanges;
 use ruff_text_size::{Ranged, TextRange};
@@ -38,7 +40,7 @@ use crate::{Applicability, Edit, Fix, FixAvailability, Violation};
 /// ```
 ///
 /// ## Fix safety
-/// This rule's fix is marked as unsafe in three situations.
+/// This rule's fix is marked as unsafe in four situations.
 ///
 /// Firstly, the fix is unsafe if there are any comments that take up
 /// a whole line by themselves inside the `__slots__` definition, for example:
@@ -69,6 +71,10 @@ use crate::{Applicability, Edit, Fix, FixAvailability, Violation};
 ///         "b", "d", "f",  # a second  comment
 ///     ]
 /// ```
+///
+/// Thirdly, sorting a dictionary can move a use of a name before its
+/// assignment. The fix is unsafe if a value contains an assignment
+/// expression and another value is not a literal.
 ///
 /// Lastly, this rule's fix is marked as unsafe whenever Ruff can detect that
 /// code elsewhere in the same file reads the `__slots__` variable in some way
@@ -114,6 +120,11 @@ const SORTING_STYLE: SortingStyle = SortingStyle::Natural;
 /// violation if it is not sorted. If the tuple/list/set was not sorted,
 /// it attempts to set a `Fix` on the violation.
 pub(crate) fn sort_dunder_slots(checker: &Checker, binding: &Binding) {
+    // A named expression in a slot value introduces another binding in the same statement.
+    if !binding.kind.is_assignment() {
+        return;
+    }
+
     let semantic = checker.semantic();
 
     let Some(stmt) = binding.statement(semantic) else {
@@ -170,6 +181,7 @@ pub(crate) fn sort_dunder_slots(checker: &Checker, binding: &Binding) {
             let edit = Edit::range_replacement(sorted_source_code, display.range());
             let applicability = if comment_complexity.is_complex()
                 || (binding.is_used() && !display.kind.is_set_literal())
+                || display.kind.has_order_dependent_values()
             {
                 Applicability::Unsafe
             } else {
@@ -253,7 +265,7 @@ impl<'a> StringLiteralDisplay<'a> {
                 Self {
                     elts: Cow::Owned(narrowed_keys),
                     range: dict.range(),
-                    kind: DisplayKind::Dict { items: &dict.items },
+                    kind: DisplayKind::Dict(dict),
                 }
             }
             _ => return None,
@@ -293,7 +305,7 @@ impl<'a> StringLiteralDisplay<'a> {
                 Some((sorted_code, comment_complexity))
             }
             // Sorting multiline dicts is unsupported
-            (DisplayKind::Dict { .. }, MultilineClassification::Multiline) => None,
+            (DisplayKind::Dict(_), MultilineClassification::Multiline) => None,
             (DisplayKind::Sequence(sequence_kind), MultilineClassification::SingleLine) => {
                 let sorted_code = sort_single_line_elements_sequence(
                     *sequence_kind,
@@ -304,9 +316,14 @@ impl<'a> StringLiteralDisplay<'a> {
                 );
                 Some((sorted_code, CommentComplexity::Simple))
             }
-            (DisplayKind::Dict { items }, MultilineClassification::SingleLine) => {
-                let sorted_code =
-                    sort_single_line_elements_dict(&self.elts, elements, items, locator);
+            (DisplayKind::Dict(dict), MultilineClassification::SingleLine) => {
+                let sorted_code = sort_single_line_elements_dict(
+                    &self.elts,
+                    elements,
+                    dict,
+                    locator,
+                    checker.tokens(),
+                );
                 Some((sorted_code, CommentComplexity::Simple))
             }
         }
@@ -325,12 +342,25 @@ enum MultilineClassification {
 #[derive(Debug, Copy, Clone)]
 enum DisplayKind<'a> {
     Sequence(SequenceKind),
-    Dict { items: &'a [ast::DictItem] },
+    Dict(&'a ast::ExprDict),
 }
 
 impl DisplayKind<'_> {
     const fn is_set_literal(self) -> bool {
         matches!(self, Self::Sequence(SequenceKind::Set))
+    }
+
+    fn has_order_dependent_values(self) -> bool {
+        let Self::Dict(dict) = self else {
+            return false;
+        };
+        dict.iter_values()
+            .filter(|value| !value.is_literal_expr())
+            .nth(1)
+            .is_some()
+            && dict
+                .iter_values()
+                .any(|value| any_over_expr(value, ast::Expr::is_named_expr))
     }
 }
 
@@ -383,10 +413,11 @@ impl<'a> DictElements<'a> {
 fn sort_single_line_elements_dict<'a>(
     key_elts: &'a [ast::Expr],
     elements: &'a [&str],
-    original_items: &'a [ast::DictItem],
+    dict: &'a ast::ExprDict,
     locator: &Locator,
+    tokens: &Tokens,
 ) -> String {
-    let element_trios = DictElements::new(elements, key_elts, original_items);
+    let element_trios = DictElements::new(elements, key_elts, &dict.items);
     let last_item_index = element_trios.last_item_index();
     let mut result = String::from('{');
     // We grab the original source-code ranges using `locator.slice()`
@@ -396,7 +427,9 @@ fn sort_single_line_elements_dict<'a>(
     for (i, (key, value)) in element_trios.into_sorted_elts().enumerate() {
         result.push_str(locator.slice(key));
         result.push_str(": ");
-        result.push_str(locator.slice(value));
+        let value_range =
+            parenthesized_range(value.into(), dict.into(), tokens).unwrap_or_else(|| value.range());
+        result.push_str(locator.slice(value_range));
         if i < last_item_index {
             result.push_str(", ");
         }

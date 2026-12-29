@@ -812,6 +812,56 @@ note: This is an unsafe fix and may change runtime behavior
 
 <!-- fmt:on -->
 
+## Single-line slot dictionaries
+
+An assignment expression in a dictionary value retains its required parentheses when sorted.
+Its binding does not trigger a second diagnostic.
+
+```py
+class Point:
+    # snapshot: unsorted-dunder-slots
+    __slots__ = {"y": (doc := "Vertical position"), "x": "Horizontal position"}
+```
+
+```snapshot
+error[RUF023]: `Point.__slots__` is not sorted
+ --> src/mdtest_snippet.py:3:17
+  |
+3 |     __slots__ = {"y": (doc := "Vertical position"), "x": "Horizontal position"}
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Apply a natural sort to `Point.__slots__`
+  |
+2 |     # snapshot: unsorted-dunder-slots
+  -     __slots__ = {"y": (doc := "Vertical position"), "x": "Horizontal position"}
+3 +     __slots__ = {"x": "Horizontal position", "y": (doc := "Vertical position")}
+  |
+```
+
+## Slot values that depend on evaluation order
+
+Sorting would move a use of `doc` before its assignment, so the fix is unsafe.
+
+```py
+class Coordinates:
+    # snapshot: unsorted-dunder-slots
+    __slots__ = {"y": (doc := "Position") + " Y", "x": doc + " X"}
+```
+
+```snapshot
+error[RUF023]: `Coordinates.__slots__` is not sorted
+ --> src/mdtest_snippet.py:3:17
+  |
+3 |     __slots__ = {"y": (doc := "Position") + " Y", "x": doc + " X"}
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Apply a natural sort to `Coordinates.__slots__`
+  |
+2 |     # snapshot: unsorted-dunder-slots
+  -     __slots__ = {"y": (doc := "Position") + " Y", "x": doc + " X"}
+3 +     __slots__ = {"x": doc + " X", "y": (doc := "Position") + " Y"}
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
 ## Multiline slot dictionaries
 
 A multiline slot dictionary is reported without a fix.

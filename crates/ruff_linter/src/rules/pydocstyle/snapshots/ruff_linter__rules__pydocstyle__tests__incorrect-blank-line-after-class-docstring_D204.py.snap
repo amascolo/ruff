@@ -1,0 +1,51 @@
+---
+source: crates/ruff_linter/src/rules/pydocstyle/mod.rs
+---
+D204 [*] 1 blank line required after class docstring
+ --> D204.py:2:6
+  |
+1 | class Parenthesized:
+2 |     ("""A parenthesized docstring.""")
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+3 |     def method(self):
+4 |         pass
+  |
+help: Insert 1 blank line after class docstring
+  |
+2 |     ("""A parenthesized docstring.""")
+3 +
+4 |     def method(self):
+  |
+
+D204 [*] 1 blank line required after class docstring
+  --> D204.py:9:9
+   |
+ 7 | class Multiline:
+ 8 |     (
+ 9 |         """A docstring with a trailing comment."""
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+10 |     )  # Keep this comment.
+11 |     value = 1
+   |
+help: Insert 1 blank line after class docstring
+   |
+10 |     )  # Keep this comment.
+11 +
+12 |     value = 1
+   |
+
+D204 [*] 1 blank line required after class docstring
+  --> D204.py:15:6
+   |
+14 | class SameLine:
+15 |     ("""A docstring followed by a statement."""); value = 1
+   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Insert 1 blank line after class docstring
+   |
+14 | class SameLine:
+   -     ("""A docstring followed by a statement."""); value = 1
+15 +     ("""A docstring followed by a statement.""")
+16 +
+17 +     value = 1
+18 |
+   |

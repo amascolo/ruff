@@ -226,8 +226,11 @@ pub(crate) fn blank_before_after_class(checker: &Checker, docstring: &Docstring)
         }
     }
 
-    if checker.is_rule_enabled(Rule::IncorrectBlankLineAfterClassDocstring) {
-        let class_after_docstring_range = TextRange::new(docstring.end(), class.end());
+    if checker.is_rule_enabled(Rule::IncorrectBlankLineAfterClassDocstring)
+        && let Some(docstring_stmt) = class.body.first()
+    {
+        // The statement includes any parentheses around the docstring.
+        let class_after_docstring_range = TextRange::new(docstring_stmt.end(), class.end());
         let class_after_docstring = checker.locator().slice(class_after_docstring_range);
         let mut lines = UniversalNewlineIterator::with_offset(
             class_after_docstring,
@@ -251,8 +254,12 @@ pub(crate) fn blank_before_after_class(checker: &Checker, docstring: &Docstring)
         if let Some(first_line) = &first_line {
             let trailing = first_line.as_str().trim_whitespace_start();
             if let Some(next_statement) = trailing.strip_prefix(';') {
-                let indentation = indentation_at_offset(docstring.start(), checker.source())
-                    .expect("Own line docstring must have indentation");
+                let Some(indentation) =
+                    indentation_at_offset(docstring_stmt.start(), checker.source())
+                else {
+                    // Splitting an inline class body would move the next statement out of the class.
+                    return;
+                };
                 let mut diagnostic = checker
                     .report_diagnostic(IncorrectBlankLineAfterClassDocstring, docstring.range());
                 let line_ending = checker.stylist().line_ending().as_str();
@@ -277,7 +284,7 @@ pub(crate) fn blank_before_after_class(checker: &Checker, docstring: &Docstring)
         }
 
         let mut blank_lines_after = 0usize;
-        let mut blank_lines_end = first_line.as_ref().map_or(docstring.end(), Line::end);
+        let mut blank_lines_end = first_line.as_ref().map_or(docstring_stmt.end(), Line::end);
 
         for line in lines {
             if line.trim_whitespace().is_empty() {

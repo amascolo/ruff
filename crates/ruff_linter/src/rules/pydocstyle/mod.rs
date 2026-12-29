@@ -67,6 +67,7 @@ mod tests {
     #[test_case(Rule::EmptyDocstringSection, Path::new("sections.py"))]
     #[test_case(Rule::MissingBlankLineAfterDocstringSection, Path::new("D410.py"))]
     #[test_case(Rule::IncorrectBlankLineAfterClassDocstring, Path::new("D.py"))]
+    #[test_case(Rule::IncorrectBlankLineAfterClassDocstring, Path::new("D204.py"))]
     #[test_case(Rule::IncorrectBlankLineBeforeClassDocstring, Path::new("D.py"))]
     #[test_case(Rule::UndocumentedPublicClass, Path::new("D.py"))]
     #[test_case(Rule::UndocumentedPublicFunction, Path::new("D.py"))]

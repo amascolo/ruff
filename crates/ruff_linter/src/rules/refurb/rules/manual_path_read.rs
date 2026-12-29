@@ -2,6 +2,7 @@ use ruff_diagnostics::{Applicability, Edit, Fix};
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::{
     self as ast, Expr, Stmt,
+    token::parenthesized_range,
     visitor::{self, Visitor},
 };
 use ruff_python_codegen::Generator;
@@ -129,20 +130,25 @@ impl<'a> Visitor<'a> for ReadMatcher<'a, '_> {
                 .position(|open| open.is_ref(read_from))
             {
                 let open = self.candidates.remove(open);
-                let filename_display = open.argument.display(self.checker.source());
+                let filename = filename_source(&open, self.checker);
                 let suggestion = make_suggestion(&open, self.checker.generator());
                 let mut diagnostic = self.checker.report_diagnostic(
                     ManualPathRead {
-                        filename: SourceCodeSnippet::from_str(filename_display),
+                        filename: SourceCodeSnippet::from_str(filename),
                         suggestion: SourceCodeSnippet::from_str(&suggestion),
                         argument: open.argument,
                     },
                     open.item.range(),
                 );
 
-                if let Some(fix) =
-                    generate_fix(self.checker, &open, expr, self.with_stmt, &suggestion)
-                {
+                if let Some(fix) = generate_fix(
+                    self.checker,
+                    open.argument,
+                    expr,
+                    self.with_stmt,
+                    filename,
+                    &suggestion,
+                ) {
                     diagnostic.set_fix(fix);
                 }
             }
@@ -190,11 +196,24 @@ fn make_suggestion(open: &FileOpen<'_>, generator: Generator) -> String {
     generator.expr(&call.into())
 }
 
+fn filename_source<'a>(open: &FileOpen, checker: &'a Checker) -> &'a str {
+    // Preserve the filename's parentheses since arguments like `yield` require them.
+    if let OpenArgument::Builtin { filename } = open.argument
+        && let Some(call) = open.item.context_expr.as_call_expr()
+        && let Some(range) =
+            parenthesized_range(filename.into(), (&call.arguments).into(), checker.tokens())
+    {
+        return checker.locator().slice(range);
+    }
+    open.argument.display(checker.source())
+}
+
 fn generate_fix(
     checker: &Checker,
-    open: &FileOpen,
+    argument: OpenArgument,
     expr: &Expr,
     with_stmt: &ast::StmtWith,
+    filename: &str,
     suggestion: &str,
 ) -> Option<Fix> {
     if with_stmt.items.len() != 1 {
@@ -212,23 +231,18 @@ fn generate_fix(
         )
         .ok()?;
 
+    let receiver = match argument {
+        OpenArgument::Builtin { .. } => format!("{binding}({filename})"),
+        OpenArgument::Pathlib { .. } => filename.to_string(),
+    };
+
     // Only replace context managers with a single assignment or annotated assignment in the body.
     // The assignment's RHS must also be the same as the `read` call in `expr`, otherwise this fix
     // would remove the rest of the expression.
     let replacement = match with_stmt.body.as_slice() {
         [Stmt::Assign(ast::StmtAssign { targets, value, .. })] if value.range() == expr.range() => {
             match targets.as_slice() {
-                [Expr::Name(name)] => {
-                    let target = match open.argument {
-                        OpenArgument::Builtin { filename } => {
-                            let filename_code = locator.slice(filename.range());
-                            format!("{binding}({filename_code})")
-                        }
-                        OpenArgument::Pathlib { path } => locator.slice(path.range()).to_string(),
-                    };
-
-                    format!("{name} = {target}.{suggestion}", name = name.id)
-                }
+                [Expr::Name(name)] => format!("{name} = {receiver}.{suggestion}", name = name.id),
                 _ => return None,
             }
         }
@@ -240,21 +254,11 @@ fn generate_fix(
                 ..
             }),
         ] if value.range() == expr.range() => match target.as_ref() {
-            Expr::Name(name) => {
-                let target = match open.argument {
-                    OpenArgument::Builtin { filename } => {
-                        let filename_code = locator.slice(filename.range());
-                        format!("{binding}({filename_code})")
-                    }
-                    OpenArgument::Pathlib { path } => locator.slice(path.range()).to_string(),
-                };
-
-                format!(
-                    "{var}: {ann} = {target}.{suggestion}",
-                    var = name.id,
-                    ann = locator.slice(annotation.range())
-                )
-            }
+            Expr::Name(name) => format!(
+                "{var}: {ann} = {receiver}.{suggestion}",
+                var = name.id,
+                ann = locator.slice(annotation.range())
+            ),
             _ => return None,
         },
         _ => return None,

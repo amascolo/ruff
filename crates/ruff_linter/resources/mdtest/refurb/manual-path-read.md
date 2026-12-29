@@ -394,6 +394,55 @@ with open(3) as f:
     x = f.read()
 ```
 
+## Yield expressions as filenames
+
+Both `yield` and `yield from` require parentheses when passed to `Path`.
+
+```py
+def read_files(paths):
+    # snapshot: manual-path-read
+    with open((yield "file.txt")) as f:
+        contents = f.read()
+
+    # snapshot: manual-path-read
+    with open((yield from paths), "rb") as f:
+        data: bytes = f.read()
+```
+
+```snapshot
+error[FURB101]: `open` and `read` should be replaced by `Path((yield "file.txt")).read_text()`
+ --> src/mdtest_snippet.py:3:10
+  |
+3 |     with open((yield "file.txt")) as f:
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `Path((yield "file.txt")).read_text()`
+  |
+1 + import pathlib
+2 | def read_files(paths):
+3 |     # snapshot: manual-path-read
+  -     with open((yield "file.txt")) as f:
+  -         contents = f.read()
+4 +     contents = pathlib.Path((yield "file.txt")).read_text()
+5 |
+  |
+
+error[FURB101]: `open` and `read` should be replaced by `Path((yield from paths)).read_bytes()`
+ --> src/mdtest_snippet.py:7:10
+  |
+7 |     with open((yield from paths), "rb") as f:
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `Path((yield from paths)).read_bytes()`
+  |
+1 + import pathlib
+2 | def read_files(paths):
+--------------------------------------------------------------------------------
+7 |     # snapshot: manual-path-read
+  -     with open((yield from paths), "rb") as f:
+  -         data: bytes = f.read()
+8 +     data: bytes = pathlib.Path((yield from paths)).read_bytes()
+  |
+```
+
 ## Reading through Path.open
 
 Reads through `Path.open` can use the corresponding path method directly.

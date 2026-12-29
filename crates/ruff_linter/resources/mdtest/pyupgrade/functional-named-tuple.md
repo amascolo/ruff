@@ -189,3 +189,31 @@ note: This is an unsafe fix and may change runtime behavior
 ```
 
 <!-- fmt:on -->
+
+## Assignment expressions in field types
+
+Python 3.14 and later reject assignment expressions in class annotations. On earlier versions with
+eager annotations, the assignment would bind the name in the class scope.
+
+```py
+from typing import NamedTuple
+
+Point = NamedTuple("Point", [("x", (Coord := int | float)), ("y", Coord)])
+```
+
+## Assignment expressions with postponed annotations
+
+```toml
+target-version = "py313"
+lint.select = ["UP014"]
+```
+
+Postponed annotations also forbid assignment expressions nested inside a field type.
+
+```py
+from __future__ import annotations
+
+from typing import Annotated, NamedTuple
+
+Point = NamedTuple("Point", x=Annotated[float, (unit := "m")], y=Annotated[float, unit])
+```

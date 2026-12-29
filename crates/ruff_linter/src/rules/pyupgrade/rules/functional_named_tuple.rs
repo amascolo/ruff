@@ -1,7 +1,7 @@
 use log::debug;
 
 use ruff_macros::{ViolationMetadata, derive_message_formats};
-use ruff_python_ast::helpers::is_dunder;
+use ruff_python_ast::helpers::{any_over_expr, is_dunder};
 use ruff_python_ast::name::Name;
 use ruff_python_ast::{
     self as ast, Arguments, DecoratorList, Expr, ExprContext, Identifier, Keyword, Stmt, Suite,
@@ -86,6 +86,11 @@ pub(crate) fn functional_named_tuple(
     else {
         return;
     };
+
+    // Conversion can drop a binding in the typename or move it into a class annotation.
+    if any_over_expr(value, Expr::is_named_expr) {
+        return;
+    }
 
     let fields = match (args, keywords) {
         // Ex) `NamedTuple("MyType")`

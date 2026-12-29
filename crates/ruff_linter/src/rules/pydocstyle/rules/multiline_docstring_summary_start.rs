@@ -1,9 +1,9 @@
-use std::borrow::Cow;
-
 use ruff_macros::{ViolationMetadata, derive_message_formats};
+use ruff_python_ast::docstrings::leading_space;
 use ruff_python_ast::str::is_triple_quote;
+use ruff_python_ast::whitespace;
 use ruff_python_semantic::Definition;
-use ruff_source_file::{LineRanges, NewlineWithTrailingNewline, UniversalNewlineIterator};
+use ruff_source_file::{NewlineWithTrailingNewline, UniversalNewlineIterator};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use crate::checkers::ast::Checker;
@@ -180,52 +180,29 @@ pub(crate) fn multiline_docstring_summary_start(checker: &Checker, docstring: &D
         // "\
         // "
         // ```
-    } else {
-        if checker.is_rule_enabled(Rule::MultilineDocstringSummaryOnFirstLine) {
-            let mut diagnostic =
-                checker.report_diagnostic(MultilineDocstringSummaryOnFirstLine, docstring.range());
-            let mut indentation = Cow::Borrowed(docstring.compute_indentation());
-            let mut fixable = true;
-            if !indentation.chars().all(char::is_whitespace) {
-                fixable = false;
+    } else if checker.is_rule_enabled(Rule::MultilineDocstringSummaryOnFirstLine) {
+        let mut diagnostic =
+            checker.report_diagnostic(MultilineDocstringSummaryOnFirstLine, docstring.range());
+        let prefix = docstring.compute_indentation();
+        let indentation = leading_space(prefix);
 
-                // If the docstring isn't on its own line, look at the statement indentation,
-                // and add the default indentation to get the "right" level.
-                if let Definition::Member(member) = &docstring.definition {
-                    let stmt_line_start = checker.locator().line_start(member.start());
-                    let stmt_indentation = checker
-                        .locator()
-                        .slice(TextRange::new(stmt_line_start, member.start()));
+        // If code precedes a member's docstring on the same line, indent one level from the definition.
+        let (indentation, extra_indent) = if indentation.len() < prefix.len()
+            && let Definition::Member(member) = docstring.definition
+            && let Some(indent) = whitespace::indentation(docstring.source, member)
+        {
+            (indent, checker.stylist().indentation().as_str())
+        } else {
+            (indentation, "")
+        };
 
-                    if stmt_indentation.chars().all(char::is_whitespace) {
-                        let indentation = indentation.to_mut();
-                        indentation.clear();
-                        indentation.push_str(stmt_indentation);
-                        indentation.push_str(checker.stylist().indentation());
-                        fixable = true;
-                    }
-                }
-            }
-
-            if fixable {
-                // Use replacement instead of insert to trim possible whitespace between leading
-                // quote and text.
-                let repl = format!(
-                    "{}{}{}",
-                    checker.stylist().line_ending().as_str(),
-                    indentation,
-                    first_line
-                        .strip_prefix(docstring.opener())
-                        .unwrap()
-                        .trim_start()
-                );
-
-                diagnostic.set_fix(Fix::safe_edit(Edit::replacement(
-                    repl,
-                    body.start(),
-                    first_line.end(),
-                )));
-            }
-        }
+        // Replace the summary to trim any whitespace after the opening quotes.
+        let range = TextRange::new(body.start(), first_line.end());
+        let summary = checker.locator().slice(range).trim_start();
+        let newline = checker.stylist().line_ending().as_str();
+        diagnostic.set_fix(Fix::safe_edit(Edit::range_replacement(
+            format!("{newline}{indentation}{extra_indent}{summary}"),
+            range,
+        )));
     }
 }

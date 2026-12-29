@@ -1,0 +1,36 @@
+---
+source: crates/ruff_linter/src/rules/pydocstyle/mod.rs
+---
+D213 [*] Multi-line docstring summary should start at the second line
+ --> D213.py:1:2
+  |
+1 |   ("""Module summary.
+  |  __^
+2 | | """  # Keep this comment.
+  | |___^
+3 |   )
+  |
+help: Insert line break and indentation after opening quotes
+  |
+  - ("""Module summary.
+1 + ("""
+2 + Module summary.
+3 | """  # Keep this comment.
+  |
+
+D213 [*] Multi-line docstring summary should start at the second line
+ --> D213.py:7:24
+  |
+6 |   class Example:
+7 |       def method(self): ("""Method summary.
+  |  ________________________^
+8 | |         """)
+  | |___________^
+help: Insert line break and indentation after opening quotes
+  |
+6 | class Example:
+  -     def method(self): ("""Method summary.
+7 +     def method(self): ("""
+8 +         Method summary.
+9 |         """)
+  |

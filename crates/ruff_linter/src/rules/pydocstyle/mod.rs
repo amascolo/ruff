@@ -41,6 +41,7 @@ mod tests {
     #[test_case(Rule::UndocumentedMagicMethod, Path::new("D.py"))]
     #[test_case(Rule::MultilineDocstringSummaryOnSeparateLine, Path::new("D.py"))]
     #[test_case(Rule::MultilineDocstringSummaryOnFirstLine, Path::new("D.py"))]
+    #[test_case(Rule::MultilineDocstringSummaryOnFirstLine, Path::new("D213.py"))]
     #[test_case(Rule::MissingNewlineAfterLastDocstringParagraph, Path::new("D.py"))]
     #[test_case(
         Rule::MissingNewlineAfterDocstringSectionName,

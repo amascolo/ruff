@@ -524,6 +524,25 @@ except* (BaseException, Exception, ValueError) as e:
     pass
 ```
 
+We keep the outer parentheses for leading comments and trailing comments on their own line.
+
+```py
+try:
+    pass
+except (  # Leading comment
+    (TypeError, ValueError)
+):
+    pass
+
+try:
+    pass
+except* (
+    (TypeError, ValueError)
+    # Trailing comment
+):
+    pass
+```
+
 ## Unpacking
 
 On Python 3.14 we can usually drop the parentheses around multiple exception types. Here that

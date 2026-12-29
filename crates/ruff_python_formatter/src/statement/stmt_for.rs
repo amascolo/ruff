@@ -14,11 +14,16 @@ struct ExprTupleWithoutParentheses<'a>(&'a Expr);
 
 impl Format<PyFormatContext<'_>> for ExprTupleWithoutParentheses<'_> {
     fn fmt(&self, f: &mut PyFormatter) -> FormatResult<()> {
+        let comments = f.context().comments();
         match self.0 {
-            Expr::Tuple(expr_tuple) => expr_tuple
-                .format()
-                .with_options(TupleParentheses::NeverPreserve)
-                .fmt(f),
+            Expr::Tuple(tuple)
+                if !comments.has_leading(tuple) && !comments.has_trailing_own_line(tuple) =>
+            {
+                tuple
+                    .format()
+                    .with_options(TupleParentheses::NeverPreserve)
+                    .fmt(f)
+            }
             other => maybe_parenthesize_expression(other, self.0, Parenthesize::IfBreaks).fmt(f),
         }
     }

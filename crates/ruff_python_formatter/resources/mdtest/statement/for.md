@@ -76,6 +76,21 @@ for x, y in (z, w):
     pass
 ```
 
+We keep the outer parentheses for leading comments and trailing comments on their own line.
+
+```py
+for (  # Leading comment
+    (x, y)
+) in pairs:
+    pass
+
+for (
+    (x, y)
+    # Trailing comment
+) in pairs:
+    pass
+```
+
 ## Parentheses around the iterable
 
 A tuple iterable can keep or omit its parentheses. A trailing comma after the last of several

@@ -77,6 +77,8 @@ impl FormatNodeRule<ExceptHandler> for FormatExceptHandler {
                         Some(Expr::Tuple(tuple))
                             if f.options().target_version() >= PythonVersion::PY314
                                 && name.is_none()
+                                && !comments_info.has_leading(tuple)
+                                && !comments_info.has_trailing_own_line(tuple)
                                 && !tuple.iter().any(Expr::is_starred_expr) =>
                         {
                             write!(

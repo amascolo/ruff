@@ -165,3 +165,39 @@ help: Remove unused private ParamSpec `_P`
    |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Conditional declarations
+
+Ruff removes unused type parameters from the same branch one at a time. If removing the last
+declaration would empty the branch, Ruff replaces it with `pass`.
+
+```py
+from typing import TypeVar, TypeVarTuple
+
+# fmt: off
+# snapshot: unused-private-type-var
+if flag: _Ts = TypeVarTuple("_Ts")
+# fmt: on
+
+if other_flag:
+    # error: [unused-private-type-var]
+    _T = TypeVar("_T")
+    # error: [unused-private-type-var]
+    _U = TypeVar("_U")
+```
+
+```snapshot
+error[PYI018]: Private TypeVarTuple `_Ts` is never used
+ --> src/mdtest_snippet.py:5:10
+  |
+5 | if flag: _Ts = TypeVarTuple("_Ts")
+  |          ^^^
+help: Remove unused private TypeVarTuple `_Ts`
+  |
+4 | # snapshot: unused-private-type-var
+  - if flag: _Ts = TypeVarTuple("_Ts")
+5 + if flag: pass
+6 | # fmt: on
+  |
+note: This is an unsafe fix and may change runtime behavior
+```

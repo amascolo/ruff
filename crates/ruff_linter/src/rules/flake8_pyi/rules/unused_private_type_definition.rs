@@ -229,6 +229,13 @@ pub(crate) fn unused_private_type_var(checker: &Checker, scope: &Scope) {
             continue;
         };
 
+        let parent = semantic.parent_statement_id(source);
+        let edit = fix::edits::delete_stmt(
+            stmt,
+            parent.map(|id| semantic.statement(id)),
+            checker.locator(),
+            checker.indexer(),
+        );
         checker
             .report_diagnostic(
                 UnusedPrivateTypeVar {
@@ -237,12 +244,7 @@ pub(crate) fn unused_private_type_var(checker: &Checker, scope: &Scope) {
                 },
                 binding.range(),
             )
-            .set_fix(Fix::unsafe_edit(fix::edits::delete_stmt(
-                stmt,
-                None,
-                checker.locator(),
-                checker.indexer(),
-            )));
+            .set_fix(Fix::unsafe_edit(edit).isolate(Checker::isolation(parent)));
     }
 }
 

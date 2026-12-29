@@ -1,4 +1,5 @@
 use ruff_python_ast::{Expr, ExprStringLiteral};
+use ruff_python_parser::typing::ParsedAnnotation;
 use ruff_python_semantic::{ScopeId, Snapshot};
 
 /// A collection of AST nodes that are deferred for later visitation. Used to, e.g., store
@@ -10,7 +11,7 @@ pub(crate) struct Visit<'a> {
     pub(crate) future_type_definitions: Vec<(&'a Expr, Snapshot)>,
     pub(crate) type_param_definitions: Vec<(&'a Expr, Snapshot)>,
     pub(crate) functions: Vec<Snapshot>,
-    pub(crate) lambdas: Vec<Snapshot>,
+    pub(crate) lambdas: Vec<(Option<&'a ParsedAnnotation>, Snapshot)>,
     /// N.B. This field should always be empty unless it's a stub file
     pub(crate) class_bases: Vec<(&'a Expr, Snapshot)>,
 }

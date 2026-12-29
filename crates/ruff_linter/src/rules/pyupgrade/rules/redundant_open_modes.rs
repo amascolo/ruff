@@ -1,13 +1,13 @@
-use anyhow::Result;
+use ruff_diagnostics::Applicability;
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::name::QualifiedName;
-use ruff_python_ast::token::{TokenKind, Tokens};
-use ruff_python_ast::{self as ast, Expr};
+use ruff_python_ast::{self as ast, Expr, StringFlags};
 use ruff_python_stdlib::open_mode::OpenMode;
-use ruff_text_size::{Ranged, TextSize};
+use ruff_text_size::Ranged;
 
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
+use crate::fix::edits::{Parentheses, remove_argument};
 use crate::{AlwaysFixableViolation, Edit, Fix};
 
 /// ## What it does
@@ -28,6 +28,9 @@ use crate::{AlwaysFixableViolation, Edit, Fix};
 /// with open("foo.txt") as f:
 ///     ...
 /// ```
+///
+/// ## Fix safety
+/// This fix is unsafe if it would delete comments.
 ///
 /// ## References
 /// - [Python documentation: `open`](https://docs.python.org/3/library/functions.html#open)
@@ -71,86 +74,68 @@ pub(crate) fn redundant_open_modes(
         return;
     }
 
-    let Some(mode_arg) = call.arguments.find_argument_value("mode", 1) else {
+    // In complex string annotations, every node spans the entire annotation.
+    if checker.semantic().in_complex_string_type_definition() {
         return;
-    };
-    let Expr::StringLiteral(ast::ExprStringLiteral { value, .. }) = &mode_arg else {
-        return;
-    };
-    let Ok(mode) = OpenMode::from_chars(value.chars()) else {
-        return;
-    };
-    let reduced = mode.reduce();
-    if reduced != mode {
-        create_diagnostic(call, mode_arg, reduced, checker);
     }
-}
 
-fn create_diagnostic(call: &ast::ExprCall, mode_arg: &Expr, mode: OpenMode, checker: &Checker) {
+    let Some(mode_arg) = call.arguments.find_argument("mode", 1) else {
+        return;
+    };
+    let Expr::StringLiteral(literal) = mode_arg.value() else {
+        return;
+    };
+    let Ok(mode) = OpenMode::from_chars(literal.value.chars()) else {
+        return;
+    };
+    let mut reduced = mode.reduce();
+    // Removing the mode would shift subsequent positional arguments into the wrong parameters.
+    if reduced.is_empty()
+        && matches!(mode_arg, ast::ArgOrKeyword::Arg(_))
+        && call.arguments.args.len() > 2
+    {
+        reduced = OpenMode::READ;
+    }
+    if reduced == mode {
+        return;
+    }
+
     let mut diagnostic = checker.report_diagnostic(
         RedundantOpenModes {
-            replacement: mode.to_string(),
+            replacement: reduced.to_string(),
         },
-        mode_arg.range(),
+        literal.range(),
     );
 
-    if mode.is_empty() {
-        diagnostic.try_set_fix(|| {
-            create_remove_argument_fix(call, mode_arg, checker.tokens()).map(Fix::safe_edit)
-        });
-    } else {
-        let stylist = checker.stylist();
-        diagnostic.set_fix(Fix::safe_edit(Edit::range_replacement(
-            format!("{}{mode}{}", stylist.quote(), stylist.quote()),
-            mode_arg.range(),
-        )));
-    }
-}
-
-fn create_remove_argument_fix(
-    call: &ast::ExprCall,
-    mode_arg: &Expr,
-    tokens: &Tokens,
-) -> Result<Edit> {
-    // Find the last comma before mode_arg and create a deletion fix
-    // starting from the comma and ending after mode_arg.
-    let mut fix_start: Option<TextSize> = None;
-    let mut fix_end: Option<TextSize> = None;
-    let mut is_first_arg: bool = false;
-    let mut delete_first_arg: bool = false;
-
-    for token in tokens.in_range(call.range()) {
-        if token.start() == mode_arg.start() {
-            if is_first_arg {
-                delete_first_arg = true;
-                continue;
-            }
-            fix_end = Some(token.end());
-            break;
-        }
-        match token.kind() {
-            TokenKind::Identifier if delete_first_arg => {
-                fix_end = Some(token.start());
-                break;
-            }
-            TokenKind::Lpar => {
-                is_first_arg = true;
-                fix_start = Some(token.end());
-            }
-            TokenKind::Comma => {
-                is_first_arg = false;
-                if !delete_first_arg {
-                    fix_start = Some(token.start());
-                }
-            }
-            _ => {}
-        }
-    }
-
-    match (fix_start, fix_end) {
-        (Some(start), Some(end)) => Ok(Edit::deletion(start, end)),
-        _ => Err(anyhow::anyhow!(
-            "Failed to locate start and end parentheses"
-        )),
-    }
+    diagnostic.try_set_fix(|| {
+        let edit = if reduced.is_empty() {
+            remove_argument(
+                &mode_arg,
+                &call.arguments,
+                Parentheses::Preserve,
+                checker.locator().contents(),
+                checker.tokens(),
+            )?
+        } else {
+            let quote = if checker.semantic().in_interpolated_string()
+                || checker.semantic().in_string_type_definition()
+            {
+                literal.value.first_literal_flags().quote_style()
+            } else {
+                checker.stylist().quote()
+            };
+            Edit::range_replacement(format!("{quote}{reduced}{quote}"), literal.range())
+        };
+        let applicability = if checker
+            .tokens()
+            .in_range(edit.range())
+            .iter()
+            .any(|token| token.kind().is_comment())
+        {
+            Applicability::Unsafe
+        } else {
+            Applicability::Safe
+        };
+        Ok(Fix::applicable_edit(edit, applicability))
+    });
 }

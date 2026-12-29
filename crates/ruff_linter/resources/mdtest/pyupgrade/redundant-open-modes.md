@@ -670,3 +670,202 @@ help: Remove mode argument
 2 + x: 'open("foo")'
   |
 ```
+
+## Parenthesized modes
+
+Removing the mode also removes its parentheses and preserves any following keywords.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: redundant-open-modes
+with open("foo", ("r")) as f:
+    pass
+# snapshot: redundant-open-modes
+open("foo", mode=("r"), buffering=-1)
+# snapshot: redundant-open-modes
+open("foo", mode=(("r")))
+```
+
+```snapshot
+error[UP015]: Unnecessary mode argument
+ --> src/mdtest_snippet.py:2:19
+  |
+2 | with open("foo", ("r")) as f:
+  |                   ^^^
+help: Remove mode argument
+  |
+1 | # snapshot: redundant-open-modes
+  - with open("foo", ("r")) as f:
+2 + with open("foo") as f:
+3 |     pass
+  |
+
+error[UP015]: Unnecessary mode argument
+ --> src/mdtest_snippet.py:5:19
+  |
+5 | open("foo", mode=("r"), buffering=-1)
+  |                   ^^^
+help: Remove mode argument
+  |
+4 | # snapshot: redundant-open-modes
+  - open("foo", mode=("r"), buffering=-1)
+5 + open("foo", buffering=-1)
+6 | # snapshot: redundant-open-modes
+  |
+
+error[UP015]: Unnecessary mode argument
+ --> src/mdtest_snippet.py:7:20
+  |
+7 | open("foo", mode=(("r")))
+  |                    ^^^
+help: Remove mode argument
+  |
+6 | # snapshot: redundant-open-modes
+  - open("foo", mode=(("r")))
+7 + open("foo")
+8 | open("foo", (  # Read as text
+  |
+```
+
+A positional mode is required when buffering is passed by position. Redundant flags can still be
+removed.
+
+```py
+open("foo", (  # Read as text
+    "r"), -1, None)  # ok
+open("foo", "r", -1)  # ok
+# snapshot: redundant-open-modes
+open("foo", ("rt"), -1)
+```
+
+```snapshot
+error[UP015]: Unnecessary modes, use `r`
+  --> src/mdtest_snippet.py:12:14
+   |
+12 | open("foo", ("rt"), -1)
+   |              ^^^^
+help: Replace with `r`
+   |
+11 | # snapshot: redundant-open-modes
+   - open("foo", ("rt"), -1)
+12 + open("foo", ("r"), -1)
+13 | open("foo", (  # Read as text
+   |
+```
+
+Removing a mode that contains a comment is unsafe.
+
+```py
+open("foo", (  # Read as text
+    # snapshot: redundant-open-modes
+    "r"))
+```
+
+```snapshot
+error[UP015]: Unnecessary mode argument
+  --> src/mdtest_snippet.py:15:5
+   |
+15 |     "r"))
+   |     ^^^
+help: Remove mode argument
+   |
+12 | open("foo", ("rt"), -1)
+   - open("foo", (  # Read as text
+   -     # snapshot: redundant-open-modes
+   -     "r"))
+13 + open("foo")
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->
+
+## Comments after the mode
+
+A comment after the comma stays in place, so the fix is safe.
+
+```py
+open(
+    "foo",
+    # snapshot: redundant-open-modes
+    "r",  # Use the system encoding
+    encoding=None,
+)
+```
+
+```snapshot
+error[UP015]: Unnecessary mode argument
+ --> src/mdtest_snippet.py:4:5
+  |
+4 |     "r",  # Use the system encoding
+  |     ^^^
+help: Remove mode argument
+  |
+3 |     # snapshot: redundant-open-modes
+  -     "r",  # Use the system encoding
+4 +     # Use the system encoding
+5 |     encoding=None,
+  |
+```
+
+## Modes inside strings
+
+The reduced mode keeps its quotes to avoid closing the enclosing f-string on Python 3.11 and earlier.
+
+```toml
+target-version = "py311"
+lint.select = ["UP015"]
+```
+
+```py
+# snapshot: redundant-open-modes
+f"{open('foo', 'rt', -1)}"
+```
+
+```snapshot
+error[UP015]: Unnecessary modes, use `r`
+ --> src/mdtest_snippet.py:2:16
+  |
+2 | f"{open('foo', 'rt', -1)}"
+  |                ^^^^
+help: Replace with `r`
+  |
+1 | # snapshot: redundant-open-modes
+  - f"{open('foo', 'rt', -1)}"
+2 + f"{open('foo', 'r', -1)}"
+3 | # snapshot: redundant-open-modes
+  |
+```
+
+The same applies to quoted annotations, even when Ruff checks the lambda body later.
+
+```py
+# snapshot: redundant-open-modes
+y: "lambda: open('foo', 'rt', -1)"
+```
+
+```snapshot
+error[UP015]: Unnecessary modes, use `r`
+ --> src/mdtest_snippet.py:4:25
+  |
+4 | y: "lambda: open('foo', 'rt', -1)"
+  |                         ^^^^
+help: Replace with `r`
+  |
+3 | # snapshot: redundant-open-modes
+  - y: "lambda: open('foo', 'rt', -1)"
+4 + y: "lambda: open('foo', 'r', -1)"
+5 | x: 'open("foo", ' '"r")'
+  |
+```
+
+Ruff skips implicitly concatenated annotations because it cannot locate the mode in the source.
+
+<!-- fmt:off -->
+
+```py
+x: 'open("foo", ' '"r")'
+```
+
+<!-- fmt:on -->

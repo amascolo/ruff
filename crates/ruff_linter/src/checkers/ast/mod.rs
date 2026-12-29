@@ -1934,7 +1934,10 @@ impl<'a> Visitor<'a> for Checker<'a> {
                 }
 
                 self.semantic.push_scope(ScopeKind::Lambda(lambda));
-                self.visit.lambdas.push(self.semantic.snapshot());
+                // A lambda inside a quoted annotation needs the annotation's tokens when visited.
+                self.visit
+                    .lambdas
+                    .push((self.parsed_type_annotation, self.semantic.snapshot()));
                 self.analyze.lambdas.push(self.semantic.snapshot());
             }
             Expr::If(ast::ExprIf {
@@ -3278,7 +3281,8 @@ impl<'a> Checker<'a> {
         let snapshot = self.semantic.snapshot();
         while !self.visit.lambdas.is_empty() {
             let lambdas = std::mem::take(&mut self.visit.lambdas);
-            for snapshot in lambdas {
+            for (annotation, snapshot) in lambdas {
+                self.parsed_type_annotation = annotation;
                 self.semantic.restore(snapshot);
 
                 let Some(Expr::Lambda(ast::ExprLambda {
@@ -3319,6 +3323,7 @@ impl<'a> Checker<'a> {
                 };
 
                 self.visit_expr(body);
+                self.parsed_type_annotation = None;
 
                 // Pop the DunderClassCell scope if it was added
                 if added_dunder_class_scope {

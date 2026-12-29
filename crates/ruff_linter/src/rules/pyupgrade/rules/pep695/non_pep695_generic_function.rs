@@ -10,7 +10,10 @@ use crate::codes::Category;
 use crate::{Edit, Fix, FixAvailability, Violation};
 use ruff_python_ast::PythonVersion;
 
-use super::{DisplayTypeVars, TypeVarReferenceVisitor, check_type_vars, in_nested_context};
+use super::{
+    DisplayTypeVars, TypeVarReferenceVisitor, check_type_vars, contains_invalid_annotation_expr,
+    in_nested_context,
+};
 
 /// ## What it does
 ///
@@ -117,6 +120,7 @@ pub(crate) fn non_pep695_generic_function(checker: &Checker, function_def: &Stmt
         name,
         type_params,
         parameters,
+        returns,
         ..
     } = function_def;
 
@@ -158,6 +162,14 @@ pub(crate) fn non_pep695_generic_function(checker: &Checker, function_def: &Stmt
     let Some(type_vars) = check_type_vars(type_vars, checker) else {
         return;
     };
+
+    if parameters
+        .iter_annotations()
+        .chain(returns.as_deref())
+        .any(contains_invalid_annotation_expr)
+    {
+        return;
+    }
 
     // build the fix as a String to avoid removing comments from the entire function body
     let type_params = DisplayTypeVars {

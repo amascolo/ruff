@@ -8,6 +8,7 @@ use itertools::Itertools;
 use ruff_python_ast::{
     Arguments, Expr, ExprCall, ExprName, ExprSubscript, PythonVersion, Stmt, StmtAssign, TypeParam,
     TypeParamKind,
+    helpers::any_over_expr,
     visitor::{self, Visitor},
 };
 use ruff_python_semantic::SemanticModel;
@@ -154,6 +155,16 @@ impl<'a> From<&'a TypeParam> for TypeVar<'a> {
             default: param.default(),
         }
     }
+}
+
+/// Returns whether an expression contains syntax forbidden in a PEP 695 annotation scope.
+fn contains_invalid_annotation_expr(expr: &Expr) -> bool {
+    any_over_expr(expr, |expr| {
+        matches!(
+            expr,
+            Expr::Named(_) | Expr::Yield(_) | Expr::YieldFrom(_) | Expr::Await(_)
+        )
+    })
 }
 
 struct TypeVarReferenceVisitor<'a> {

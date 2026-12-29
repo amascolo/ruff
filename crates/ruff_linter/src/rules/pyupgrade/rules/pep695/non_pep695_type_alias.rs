@@ -17,8 +17,8 @@ use crate::{Edit, Fix, FixAvailability, Violation};
 use ruff_python_ast::PythonVersion;
 
 use super::{
-    DisplayTypeVars, TypeVar, TypeVarLookup, TypeVarReferenceVisitor, expr_name_to_type_var,
-    non_default_follows_default,
+    DisplayTypeVars, TypeVar, TypeVarLookup, TypeVarReferenceVisitor,
+    contains_invalid_annotation_expr, expr_name_to_type_var, non_default_follows_default,
 };
 
 /// ## What it does
@@ -175,6 +175,10 @@ pub(crate) fn non_pep695_type_alias_type(checker: &Checker, stmt: &StmtAssign) {
         return;
     }
 
+    if contains_invalid_annotation_expr(value) {
+        return;
+    }
+
     let Some(vars) = type_params
         .iter()
         .map(|expr| {
@@ -238,6 +242,10 @@ pub(crate) fn non_pep695_type_alias(checker: &Checker, stmt: &StmtAnnAssign) {
     let Some(value) = value else {
         return;
     };
+
+    if contains_invalid_annotation_expr(value) {
+        return;
+    }
 
     let mut visitor = TypeVarReferenceVisitor::new(checker.semantic());
     visitor.visit_expr(value);

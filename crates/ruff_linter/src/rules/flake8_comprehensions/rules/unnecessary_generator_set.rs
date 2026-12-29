@@ -4,6 +4,7 @@ use ruff_python_ast::ExprGenerator;
 use ruff_python_ast::comparable::ComparableExpr;
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::token::parenthesized_range;
+use ruff_python_ast::visitor::{self, Visitor};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use crate::checkers::ast::Checker;
@@ -88,28 +89,27 @@ pub(crate) fn unnecessary_generator_set(checker: &Checker, call: &ast::ExprCall)
     else {
         return;
     };
-    if !checker.semantic().has_builtin_binding("set") {
+    if !checker.semantic().has_builtin_binding("set") || is_async_generator(elt, generators) {
         return;
     }
 
     // Short-circuit: given `set(x for x in y)`, generate `set(y)` (in lieu of `{x for x in y}`).
-    if let [generator] = generators.as_slice() {
-        if generator.ifs.is_empty() && !generator.is_async {
-            if ComparableExpr::from(elt) == ComparableExpr::from(&generator.target) {
-                let mut diagnostic = checker.report_diagnostic(
-                    UnnecessaryGeneratorSet {
-                        short_circuit: true,
-                    },
-                    call.range(),
-                );
-                let iterator = format!("set({})", checker.locator().slice(generator.iter.range()));
-                diagnostic.set_fix(Fix::unsafe_edit(Edit::range_replacement(
-                    iterator,
-                    call.range(),
-                )));
-                return;
-            }
-        }
+    if let [generator] = generators.as_slice()
+        && generator.ifs.is_empty()
+        && ComparableExpr::from(elt) == ComparableExpr::from(&generator.target)
+    {
+        let mut diagnostic = checker.report_diagnostic(
+            UnnecessaryGeneratorSet {
+                short_circuit: true,
+            },
+            call.range(),
+        );
+        let iterator = format!("set({})", checker.locator().slice(generator.iter.range()));
+        diagnostic.set_fix(Fix::unsafe_edit(Edit::range_replacement(
+            iterator,
+            call.range(),
+        )));
+        return;
     }
 
     // Convert `set(f(x) for x in y)` to `{f(x) for x in y}`.
@@ -163,4 +163,51 @@ pub(crate) fn unnecessary_generator_set(checker: &Checker, call: &ast::ExprCall)
         }
     };
     diagnostic.set_fix(fix);
+}
+
+fn is_async_generator(elt: &ast::Expr, generators: &[ast::Comprehension]) -> bool {
+    let Some((first, rest)) = generators.split_first() else {
+        return false;
+    };
+
+    // The first iterable is evaluated outside the generator's scope.
+    let mut visitor = AsyncGeneratorVisitor {
+        is_async: first.is_async,
+    };
+    visitor.visit_expr(&first.target);
+    for condition in &first.ifs {
+        visitor.visit_expr(condition);
+    }
+    for generator in rest {
+        visitor.visit_comprehension(generator);
+    }
+    visitor.visit_expr(elt);
+    visitor.is_async
+}
+
+struct AsyncGeneratorVisitor {
+    is_async: bool,
+}
+
+impl Visitor<'_> for AsyncGeneratorVisitor {
+    fn visit_expr(&mut self, expr: &ast::Expr) {
+        if self.is_async {
+            return;
+        }
+        match expr {
+            ast::Expr::Await(_) => self.is_async = true,
+            ast::Expr::Generator(generator) if let Some(first) = generator.generators.first() => {
+                self.visit_expr(&first.iter);
+            }
+            _ => visitor::walk_expr(self, expr),
+        }
+    }
+
+    fn visit_comprehension(&mut self, comprehension: &ast::Comprehension) {
+        if comprehension.is_async {
+            self.is_async = true;
+        } else {
+            visitor::walk_comprehension(self, comprehension);
+        }
+    }
 }

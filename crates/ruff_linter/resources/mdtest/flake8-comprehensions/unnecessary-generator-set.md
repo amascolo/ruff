@@ -640,3 +640,61 @@ def set(*args, **kwargs):
 set(2 * x for x in range(3))
 set(x for x in range(3))
 ```
+
+## Asynchronous generators
+
+C401 ignores asynchronous generators because `set` cannot consume them. At module scope, rewriting one as an asynchronous set comprehension would also introduce a syntax error.
+
+```py
+print(f"Hello {set(await f(a) for a in 'abc')} World")
+set(x for x in xs if await keep(x))
+set(y for x in xs for y in await items(x))
+set(x async for x in xs)
+set(len([x async for x in group]) for group in groups)
+```
+
+The first iterable is evaluated in the enclosing scope, so awaiting it leaves the generator synchronous.
+
+```py
+async def collect():
+    # snapshot: unnecessary-generator-set
+    return set(x for x in await items())
+```
+
+```snapshot
+error[C401]: Unnecessary generator (rewrite using `set()`)
+ --> src/mdtest_snippet.py:8:12
+  |
+8 |     return set(x for x in await items())
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Rewrite using `set()`
+  |
+7 |     # snapshot: unnecessary-generator-set
+  -     return set(x for x in await items())
+8 +     return set(await items())
+9 | # snapshot: unnecessary-generator-set
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+An inner generator can be asynchronous while the outer generator remains synchronous.
+
+```py
+# snapshot: unnecessary-generator-set
+set((await f(x) for x in group) for group in groups)
+```
+
+```snapshot
+error[C401]: Unnecessary generator (rewrite as a set comprehension)
+  --> src/mdtest_snippet.py:10:1
+   |
+10 | set((await f(x) for x in group) for group in groups)
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Rewrite as a set comprehension
+   |
+9  | # snapshot: unnecessary-generator-set
+   - set((await f(x) for x in group) for group in groups)
+10 + {(await f(x) for x in group) for group in groups}
+   |
+note: This is an unsafe fix and may change runtime behavior
+```

@@ -269,3 +269,31 @@ help: Replace with `Path("file.txt").write_text("\n")`
 19 |     g = {f.name for _ in [0]}
    |
 ```
+
+## Parenthesized filename
+
+A `yield` expression still needs parentheses when passed to `Path`.
+
+```py
+def write_file():
+    # snapshot: manual-path-write
+    with open((yield "file.txt"), "w") as f:
+        f.write("text")
+```
+
+```snapshot
+error[FURB103]: `open` and `write` should be replaced by `Path((yield "file.txt")).write_text("text")`
+ --> src/mdtest_snippet.py:3:10
+  |
+3 |     with open((yield "file.txt"), "w") as f:
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `Path((yield "file.txt")).write_text("text")`
+  |
+1 + import pathlib
+2 | def write_file():
+3 |     # snapshot: manual-path-write
+  -     with open((yield "file.txt"), "w") as f:
+  -         f.write("text")
+4 +     pathlib.Path((yield "file.txt")).write_text("text")
+  |
+```

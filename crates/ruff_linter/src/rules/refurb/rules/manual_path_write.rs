@@ -2,6 +2,7 @@ use ruff_diagnostics::{Applicability, Edit, Fix};
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::{
     self as ast, Expr, Stmt,
+    token::parenthesized_range,
     visitor::{self, Visitor},
 };
 use ruff_text_size::Ranged;
@@ -141,21 +142,26 @@ impl<'a> Visitor<'a> for WriteMatcher<'a, '_> {
             {
                 let open = self.candidates.remove(open);
                 if self.loop_counter == 0 {
-                    let filename_display = open.argument.display(self.checker.source());
+                    let filename = filename_source(self.checker, &open);
                     let suggestion = make_suggestion(&open, content, self.checker.locator());
 
                     let mut diagnostic = self.checker.report_diagnostic(
                         ManualPathWrite {
-                            filename: SourceCodeSnippet::from_str(filename_display),
+                            filename: SourceCodeSnippet::from_str(filename),
                             suggestion: SourceCodeSnippet::from_str(&suggestion),
                             argument: open.argument,
                         },
                         open.item.range(),
                     );
 
-                    if let Some(fix) =
-                        generate_fix(self.checker, &open, self.with_stmt, expr, &suggestion)
-                    {
+                    if let Some(fix) = generate_fix(
+                        self.checker,
+                        open.argument,
+                        self.with_stmt,
+                        expr,
+                        filename,
+                        &suggestion,
+                    ) {
                         diagnostic.set_fix(fix);
                     }
                 }
@@ -184,6 +190,18 @@ fn match_write_call(expr: &Expr) -> Option<(&Expr, &Expr)> {
     Some((&*attr.value, call.arguments.args.first()?))
 }
 
+fn filename_source<'a>(checker: &Checker<'a>, open: &FileOpen) -> &'a str {
+    // Preserve any parentheses around the filename since `yield` requires them in a call.
+    if let OpenArgument::Builtin { filename } = open.argument
+        && let Some(call) = open.item.context_expr.as_call_expr()
+        && let Some(range) =
+            parenthesized_range(filename.into(), (&call.arguments).into(), checker.tokens())
+    {
+        return checker.locator().slice(range);
+    }
+    open.argument.display(checker.source())
+}
+
 fn make_suggestion(open: &FileOpen<'_>, arg: &Expr, locator: &Locator) -> String {
     let method_name = open.mode.pathlib_method();
     let arg_code = locator.slice(arg.range());
@@ -203,9 +221,10 @@ fn make_suggestion(open: &FileOpen<'_>, arg: &Expr, locator: &Locator) -> String
 
 fn generate_fix(
     checker: &Checker,
-    open: &FileOpen,
+    argument: OpenArgument,
     with_stmt: &ast::StmtWith,
     call_expr: &Expr,
+    filename: &str,
     suggestion: &str,
 ) -> Option<Fix> {
     if with_stmt.items.len() != 1 {
@@ -220,8 +239,6 @@ fn generate_fix(
         return None;
     }
 
-    let locator = checker.locator();
-
     let (import_edit, binding) = checker
         .importer()
         .get_or_import_symbol(
@@ -231,15 +248,10 @@ fn generate_fix(
         )
         .ok()?;
 
-    let target = match open.argument {
-        OpenArgument::Builtin { filename } => {
-            let filename_code = locator.slice(filename.range());
-            format!("{binding}({filename_code})")
-        }
-        OpenArgument::Pathlib { path } => locator.slice(path.range()).to_string(),
+    let replacement = match argument {
+        OpenArgument::Builtin { .. } => format!("{binding}({filename}).{suggestion}"),
+        OpenArgument::Pathlib { .. } => format!("{filename}.{suggestion}"),
     };
-
-    let replacement = format!("{target}.{suggestion}");
 
     let applicability = if checker.comment_ranges().intersects(with_stmt.range()) {
         Applicability::Unsafe

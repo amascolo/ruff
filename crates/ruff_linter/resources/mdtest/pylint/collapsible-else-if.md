@@ -572,3 +572,79 @@ help: Convert to `elif`
     |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Line continuation before the colon
+
+The fix removes the entire `else` header and preserves comments before the nested `if`.
+
+<!-- fmt:off -->
+
+```py
+if a:
+    pass
+# snapshot: collapsible-else-if
+else \
+    :
+    # Check the fallback
+    if b:
+        pass
+```
+
+```snapshot
+error[PLR5501]: Use `elif` instead of `else` then `if`, to reduce indentation
+ --> src/mdtest_snippet.py:4:1
+  |
+4 | / else \
+5 | |     :
+6 | |     # Check the fallback
+7 | |     if b:
+  | |____^
+help: Convert to `elif`
+  |
+3 | # snapshot: collapsible-else-if
+  - else \
+  -     :
+  -     # Check the fallback
+  -     if b:
+  -         pass
+4 + # Check the fallback
+5 + elif b:
+6 +     pass
+7 | if a:
+  |
+```
+
+A trailing comment on the colon line makes the fix unsafe.
+
+```py
+if a:
+    pass
+# snapshot: collapsible-else-if
+else \
+    :  # fallback
+    if b:
+        pass
+```
+
+```snapshot
+error[PLR5501]: Use `elif` instead of `else` then `if`, to reduce indentation
+  --> src/mdtest_snippet.py:12:1
+   |
+12 | / else \
+13 | |     :  # fallback
+14 | |     if b:
+   | |____^
+help: Convert to `elif`
+   |
+11 | # snapshot: collapsible-else-if
+   - else \
+   -     :  # fallback
+   -     if b:
+   -         pass
+12 + elif b:
+13 +     pass
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

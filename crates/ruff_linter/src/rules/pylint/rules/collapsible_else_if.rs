@@ -1,15 +1,12 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use ast::whitespace::indentation;
 use ruff_macros::{ViolationMetadata, derive_message_formats};
+use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{self as ast, ElifElseClause, Stmt};
-use ruff_python_codegen::Stylist;
-use ruff_python_index::Indexer;
-use ruff_python_trivia::CommentRanges;
 use ruff_source_file::LineRanges;
 use ruff_text_size::{Ranged, TextRange};
 
-use crate::Locator;
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
 use crate::fix::edits::adjust_indentation;
@@ -89,40 +86,32 @@ pub(crate) fn collapsible_else_if(checker: &Checker, stmt: &Stmt) {
         return;
     };
 
-    let mut diagnostic = checker.report_diagnostic(
-        CollapsibleElseIf,
-        TextRange::new(else_clause.start(), first.start()),
-    );
-    diagnostic.try_set_fix(|| {
-        convert_to_elif(
-            first,
-            else_clause,
-            checker.locator(),
-            checker.indexer(),
-            checker.stylist(),
-            checker.comment_ranges(),
-        )
-    });
+    let range = TextRange::new(else_clause.start(), first.start());
+    checker
+        .report_diagnostic(CollapsibleElseIf, range)
+        .try_set_fix(|| convert_to_elif(checker, first, range));
 }
 
 /// Generate [`Fix`] to convert an `else` block to an `elif` block.
-fn convert_to_elif(
-    first: &Stmt,
-    else_clause: &ElifElseClause,
-    locator: &Locator,
-    indexer: &Indexer,
-    stylist: &Stylist,
-    comment_ranges: &CommentRanges,
-) -> Result<Fix> {
+fn convert_to_elif(checker: &Checker, first: &Stmt, range: TextRange) -> Result<Fix> {
+    let locator = checker.locator();
+    let indexer = checker.indexer();
+    let stylist = checker.stylist();
     let inner_if_line_start = locator.line_start(first.start());
     let inner_if_line_end = locator.line_end(first.end());
 
-    // Capture the trivia between the `else` and the `if`.
-    let else_line_end = locator.full_line_end(else_clause.start());
-    let trivia_range = TextRange::new(else_line_end, inner_if_line_start);
+    // The colon can be on a continuation line, so look for the first logical newline.
+    let newline = checker
+        .tokens()
+        .in_range(range)
+        .iter()
+        .find(|token| token.kind() == TokenKind::Newline)
+        .context("Expected a newline after `else:`")?;
+    let else_header = range.with_end(newline.start());
+    let trivia_range = TextRange::new(newline.end(), inner_if_line_start);
 
     // Identify the indentation of the outer clause
-    let Some(indentation) = indentation(locator.contents(), else_clause) else {
+    let Some(indentation) = indentation(locator.contents(), &else_header) else {
         return Err(anyhow::anyhow!("`else` is expected to be on its own line"));
     };
 
@@ -143,7 +132,7 @@ fn convert_to_elif(
             adjust_indentation(trivia_range, indentation, locator, indexer, stylist)?;
         Some(Edit::insertion(
             indented_trivia,
-            locator.line_start(else_clause.start()),
+            locator.line_start(else_header.start()),
         ))
     };
 
@@ -153,9 +142,9 @@ fn convert_to_elif(
     };
     let indented = format!("{indentation}el{unindented}");
 
-    // The `else` line is replaced, so a trailing comment on it (e.g., `else:  # comment`) is
-    // deleted. Comments between the `else` and the `if` are restored above.
-    let applicability = if comment_ranges.intersects(locator.line_range(else_clause.start())) {
+    // Replacing the `else` header deletes any trailing comment (e.g., `else:  # comment`).
+    // Comments between the `else` and the `if` are restored above.
+    let applicability = if checker.comment_ranges().intersects(else_header) {
         Applicability::Unsafe
     } else {
         Applicability::Safe
@@ -164,7 +153,7 @@ fn convert_to_elif(
     Ok(Fix::applicable_edits(
         Edit::replacement(
             indented,
-            locator.line_start(else_clause.start()),
+            locator.line_start(else_header.start()),
             inner_if_line_end,
         ),
         trivia,

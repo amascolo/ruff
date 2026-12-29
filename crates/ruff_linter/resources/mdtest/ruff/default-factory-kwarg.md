@@ -354,3 +354,53 @@ def func():
 def func():
     defaultdict(default_factory=t"hello")  # OK
 ```
+
+## Yield expressions
+
+Both `yield from` and `yield` require parentheses when used as positional arguments.
+
+```py
+from collections import defaultdict
+
+
+def func():
+    # snapshot: default-factory-kwarg
+    defaultdict(default_factory=(yield from (list,)))
+```
+
+```snapshot
+error[RUF026]: `default_factory` is a positional-only argument to `defaultdict`
+ --> src/mdtest_snippet.py:6:5
+  |
+6 |     defaultdict(default_factory=(yield from (list,)))
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `defaultdict(default_factory=(yield from (list,)))`
+  |
+5 |     # snapshot: default-factory-kwarg
+  -     defaultdict(default_factory=(yield from (list,)))
+6 +     defaultdict((yield from (list,)))
+7 | def func():
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+```py
+def func():
+    # snapshot: default-factory-kwarg
+    defaultdict(member=1, default_factory=(yield list))
+```
+
+```snapshot
+error[RUF026]: `default_factory` is a positional-only argument to `defaultdict`
+ --> src/mdtest_snippet.py:9:5
+  |
+9 |     defaultdict(member=1, default_factory=(yield list))
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `defaultdict(default_factory=(yield list))`
+  |
+8 |     # snapshot: default-factory-kwarg
+  -     defaultdict(member=1, default_factory=(yield list))
+9 +     defaultdict((yield list), member=1)
+  |
+note: This is an unsafe fix and may change runtime behavior
+```

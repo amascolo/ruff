@@ -4,7 +4,7 @@ use ast::Keyword;
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::helpers::is_constant;
 use ruff_python_ast::name::QualifiedName;
-use ruff_python_ast::token::Tokens;
+use ruff_python_ast::token::{Tokens, parenthesized_range};
 use ruff_python_ast::{self as ast, Expr};
 use ruff_text_size::Ranged;
 
@@ -141,10 +141,15 @@ fn convert_to_positional(
     locator: &Locator,
     tokens: &Tokens,
 ) -> Result<Fix> {
+    let value = &default_factory.value;
+    let value_source = locator.slice(
+        parenthesized_range(value.into(), default_factory.into(), tokens).unwrap_or(value.range()),
+    );
+
     if call.arguments.len() == 1 {
         // Ex) `defaultdict(default_factory=list)`
         Ok(Fix::unsafe_edit(Edit::range_replacement(
-            locator.slice(&default_factory.value).to_string(),
+            value_source.to_string(),
             default_factory.range(),
         )))
     } else {
@@ -161,7 +166,7 @@ fn convert_to_positional(
 
         // Second, insert the value as the first positional argument.
         let insertion_edit = Edit::insertion(
-            format!("{}, ", locator.slice(&default_factory.value)),
+            format!("{value_source}, "),
             call.arguments
                 .iter_source_order()
                 .next()

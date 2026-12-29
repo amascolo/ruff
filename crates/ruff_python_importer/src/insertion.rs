@@ -71,16 +71,15 @@ impl<'a> Insertion<'a> {
 
         // Skip over any docstrings.
         let mut location = if let Some(mut location) = match_docstring_end(body) {
+            // Follow continuations to find a semicolon or the end of the docstring's logical line.
+            while match_continuation(&contents[location.to_usize()..]).is_some() {
+                location = contents.full_line_end(location);
+            }
+
             // If the first token after the docstring is a semicolon, insert after the semicolon as
             // an inline statement.
             if let Some(offset) = match_semicolon(&contents[location.to_usize()..]) {
                 return Insertion::inline(" ", location.add(offset).add(TextSize::of(';')), ";");
-            }
-
-            // While the first token after the docstring is a continuation character (i.e. "\"), advance
-            // additional rows to prevent inserting in the same logical line.
-            while match_continuation(&contents[location.to_usize()..]).is_some() {
-                location = contents.full_line_end(location);
             }
 
             // Otherwise, advance to the next row.
@@ -531,6 +530,17 @@ x = 1
         assert_eq!(
             insert(contents)?,
             Insertion::inline(" ", TextSize::from(20), ";")
+        );
+
+        let contents = r#"
+"""Hello, world!"""\
+\
+; x = 1
+"#
+        .trim_start();
+        assert_eq!(
+            insert(contents)?,
+            Insertion::inline(" ", TextSize::from(24), ";")
         );
 
         // Script metadata comments followed by a blank line and imports.

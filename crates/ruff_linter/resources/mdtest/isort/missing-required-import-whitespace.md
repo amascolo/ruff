@@ -33,3 +33,34 @@ help: Insert required import: `from __future__ import annotations`
 ```
 
 <!-- fmt:on -->
+
+## Semicolon on a continued line
+
+Ruff preserves the form feed on the continued line and inserts the import after the semicolon,
+before the multiline call begins.
+
+<!-- fmt:off -->
+
+```py
+(  # snapshot: missing-required-import
+    "docstring"
+) \
+    ; print(
+    __doc__,
+)
+
+```
+
+```snapshot
+error[I002]: Missing required import: `from __future__ import annotations`
+--> src/mdtest_snippet.py:1:1
+help: Insert required import: `from __future__ import annotations`
+  |
+3 | ) \
+  -     ␌; print(
+4 +     ␌; from __future__ import annotations; print(
+5 |     __doc__,
+  |
+```
+
+<!-- fmt:on -->

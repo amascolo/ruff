@@ -411,3 +411,93 @@ help: Remove `else`
 ```
 
 <!-- fmt:on -->
+
+## Continued `else` headers
+
+The fix removes the entire header even when the colon is on the next line.
+
+<!-- fmt:off -->
+
+```py
+def drain(items):
+    while items:
+        items.pop()
+    # snapshot: useless-else-on-loop
+    else \
+    :
+        return True
+```
+
+```snapshot
+error[PLW0120]: `else` clause on loop without a `break` statement; remove the `else` and dedent its contents
+ --> src/mdtest_snippet.py:5:5
+  |
+5 |     else \
+  |     ^^^^
+help: Remove `else`
+  |
+4 |     # snapshot: useless-else-on-loop
+  -     else \
+  -     :
+  -         return True
+5 +     return True
+6 | for item in items:
+  |
+```
+
+A trailing comment on the colon's line makes the fix unsafe.
+
+```py
+for item in items:
+    print(item)
+# snapshot: useless-else-on-loop
+else \
+:  # done
+    print("Done")
+```
+
+```snapshot
+error[PLW0120]: `else` clause on loop without a `break` statement; remove the `else` and dedent its contents
+  --> src/mdtest_snippet.py:11:1
+   |
+11 | else \
+   | ^^^^
+help: Remove `else`
+   |
+10 | # snapshot: useless-else-on-loop
+   - else \
+   - :  # done
+   -     print("Done")
+11 + print("Done")
+12 | def consume(items):
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+An inline suite can also start on a continuation line. Its trailing comment stays with the statement.
+
+```py
+def consume(items):
+    while items:
+        items.pop()
+    # snapshot: useless-else-on-loop
+    else: \
+        return True  # done
+```
+
+```snapshot
+error[PLW0120]: `else` clause on loop without a `break` statement; remove the `else` and dedent its contents
+  --> src/mdtest_snippet.py:18:5
+   |
+18 |     else: \
+   |     ^^^^
+help: Remove `else`
+   |
+17 |     # snapshot: useless-else-on-loop
+   -     else: \
+   -         return True  # done
+18 +     return True  # done
+   |
+```
+
+<!-- fmt:on -->

@@ -3,14 +3,11 @@ use anyhow::Result;
 use ast::whitespace::indentation;
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::identifier;
+use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{self as ast, MatchCase, Stmt};
-use ruff_python_codegen::Stylist;
-use ruff_python_index::Indexer;
-use ruff_python_trivia::CommentRanges;
 use ruff_source_file::LineRanges;
 use ruff_text_size::{Ranged, TextRange};
 
-use crate::Locator;
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
 use crate::fix::edits::adjust_indentation;
@@ -47,7 +44,7 @@ use crate::{Applicability, Edit, Fix, FixAvailability, Violation};
 /// ```
 ///
 /// ## Fix safety
-/// This fix is marked unsafe if the `else` line has a trailing comment (e.g., `else:  # comment`),
+/// This fix is marked unsafe if the `else` header has a trailing comment (e.g., `else:  # comment`),
 /// since the fix deletes the comment.
 ///
 /// ## References
@@ -80,17 +77,7 @@ pub(crate) fn useless_else_on_loop(checker: &Checker, stmt: &Stmt, body: &[Stmt]
     let else_range = identifier::else_(stmt, checker.locator().contents()).expect("else clause");
 
     let mut diagnostic = checker.report_diagnostic(UselessElseOnLoop, else_range);
-    diagnostic.try_set_fix(|| {
-        remove_else(
-            stmt,
-            orelse,
-            else_range,
-            checker.locator(),
-            checker.indexer(),
-            checker.stylist(),
-            checker.comment_ranges(),
-        )
-    });
+    diagnostic.try_set_fix(|| remove_else(checker, stmt, orelse, else_range));
 }
 
 /// Returns `true` if the given body contains a `break` statement.
@@ -134,14 +121,12 @@ fn loop_exits_early(body: &[Stmt]) -> bool {
 
 /// Generate a [`Fix`] to remove the `else` clause from the given statement.
 fn remove_else(
+    checker: &Checker,
     stmt: &Stmt,
     orelse: &[Stmt],
     else_range: TextRange,
-    locator: &Locator,
-    indexer: &Indexer,
-    stylist: &Stylist,
-    comment_ranges: &CommentRanges,
 ) -> Result<Fix> {
+    let locator = checker.locator();
     let Some(start) = orelse.first() else {
         return Err(anyhow::anyhow!("Empty `else` clause"));
     };
@@ -149,14 +134,13 @@ fn remove_else(
         return Err(anyhow::anyhow!("Empty `else` clause"));
     };
 
-    let start_indentation = indentation(locator.contents(), start);
-    if start_indentation.is_none() {
-        // Inline `else` block (e.g., `else: x = 1`).
-        Ok(Fix::safe_edit(Edit::deletion(
-            else_range.start(),
-            start.start(),
-        )))
-    } else {
+    // The colon can be on a continuation line, so look for the first logical newline.
+    if let Some(newline) = checker
+        .tokens()
+        .in_range(TextRange::new(else_range.end(), start.start()))
+        .iter()
+        .find(|token| token.kind() == TokenKind::Newline)
+    {
         // Identify the indentation of the loop itself (e.g., the `while` or `for`).
         let Some(desired_indentation) = indentation(locator.contents(), stmt) else {
             return Err(anyhow::anyhow!("Compound statement cannot be inlined"));
@@ -164,19 +148,16 @@ fn remove_else(
 
         // Dedent the content from the end of the `else` to the end of the loop.
         let indented = adjust_indentation(
-            TextRange::new(
-                locator.full_line_end(else_range.start()),
-                locator.full_line_end(end.end()),
-            ),
+            TextRange::new(newline.end(), locator.full_line_end(end.end())),
             desired_indentation,
             locator,
-            indexer,
-            stylist,
+            checker.indexer(),
+            checker.stylist(),
         )?;
 
-        // The `else` line is replaced, so a trailing comment on it (e.g., `else:  # comment`) is
-        // deleted.
-        let applicability = if comment_ranges.intersects(locator.line_range(else_range.start())) {
+        // Removing the header also deletes any trailing comment.
+        let header = TextRange::new(else_range.start(), newline.start());
+        let applicability = if checker.comment_ranges().intersects(header) {
             Applicability::Unsafe
         } else {
             Applicability::Safe
@@ -191,5 +172,11 @@ fn remove_else(
             ),
             applicability,
         ))
+    } else {
+        // Inline `else` block (e.g., `else: x = 1`).
+        Ok(Fix::safe_edit(Edit::deletion(
+            else_range.start(),
+            start.start(),
+        )))
     }
 }

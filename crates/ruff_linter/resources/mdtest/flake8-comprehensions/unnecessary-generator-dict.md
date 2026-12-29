@@ -318,3 +318,78 @@ A generator with an unpacked tuple element is accepted ([#7455](https://github.c
 ```py
 dict((*v, k) for k, v in enumerate(calendar.month_abbr))
 ```
+
+## Asynchronous generators
+
+An asynchronous generator can appear outside an async function, where an asynchronous dictionary
+comprehension would be a syntax error.
+
+```py
+dict((x, await f(x)) for x in xs)
+dict((x, x) for x in xs if await keep(x))
+dict((x, y) for x in xs for y in await children(x))
+dict((x, [y async for y in x]) for x in xs)
+dict((x, x) async for x in xs)
+```
+
+Only the outermost iterable of a generator expression is evaluated in the enclosing scope.
+An `await` there makes the enclosing generator asynchronous, while an `await` in the nested
+generator's body leaves the enclosing generator synchronous.
+
+```py
+dict((x, (y for y in await children(x))) for x in xs)
+
+async def build():
+    # snapshot: unnecessary-generator-dict
+    return dict((x, x) for x in await items())
+
+# snapshot: unnecessary-generator-dict
+dict((x, (await f(y) for y in x)) for x in xs)
+```
+
+```snapshot
+error[C402]: Unnecessary generator (rewrite as a dict comprehension)
+  --> src/mdtest_snippet.py:10:12
+   |
+10 |     return dict((x, x) for x in await items())
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Rewrite as a dict comprehension
+   |
+9  |     # snapshot: unnecessary-generator-dict
+   -     return dict((x, x) for x in await items())
+10 +     return {x: x for x in await items()}
+11 |
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+error[C402]: Unnecessary generator (rewrite as a dict comprehension)
+  --> src/mdtest_snippet.py:13:1
+   |
+13 | dict((x, (await f(y) for y in x)) for x in xs)
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Rewrite as a dict comprehension
+   |
+12 | # snapshot: unnecessary-generator-dict
+   - dict((x, (await f(y) for y in x)) for x in xs)
+13 + {x: (await f(y) for y in x) for x in xs}
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+## Lambda defaults
+
+An `await` in a lambda's default argument runs when the generator creates the lambda.
+
+```py
+dict((x, lambda y=await f(x): y) for x in xs)
+```
+
+## Inside async functions
+
+An asynchronous dictionary comprehension is valid here, but `dict()` raises `TypeError` when
+given an asynchronous generator.
+
+```py
+async def build():
+    return dict((x, await f(x)) for x in xs)
+```

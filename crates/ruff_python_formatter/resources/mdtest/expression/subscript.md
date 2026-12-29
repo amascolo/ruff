@@ -106,3 +106,46 @@ beside the closing parenthesis.
     repro  # some long comment also taking up space
 )[0]
 ```
+
+Comments inside the parentheses around the indexed expression stay there, with or without a
+lower bound on the slice.
+
+```py
+(  # comment
+    items
+)[:]
+```
+
+```py
+(
+    # comment
+    items
+)[1:]
+```
+
+A trailing comment before `[` follows the indexed expression to the next line break. In the
+second example, that break comes just before the lower bound.
+
+```py
+x = (
+    items  # comment
+    [:]
+)
+```
+
+```py {data-mdtest="snapshot"}
+x = items[:]  # comment
+```
+
+```py
+x = (
+    items  # comment
+    [1:]
+)
+```
+
+```py {data-mdtest="snapshot"}
+x = items[  # comment
+    1:
+]
+```

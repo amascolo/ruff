@@ -209,7 +209,14 @@ fn handle_enclosed_comment<'a>(
                 return CommentPlacement::dangling(expr_subscript, comment);
             }
 
-            if let Expr::Slice(expr_slice) = expr_subscript.slice.as_ref() {
+            // Use default placement for comments before `[`.
+            if let Expr::Slice(expr_slice) = expr_subscript.slice.as_ref()
+                && (comment.start() >= expr_slice.start()
+                    || context
+                        .tokens_before(&comment)
+                        .iter()
+                        .any(|token| token.kind() == TokenKind::Lsqb))
+            {
                 handle_slice_comments(comment, expr_slice, context)
             } else {
                 CommentPlacement::Default(comment)

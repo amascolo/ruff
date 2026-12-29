@@ -1,6 +1,7 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::{self as ast, Expr, OperatorPrecedence, Stmt};
 use ruff_python_semantic::SemanticModel;
+use ruff_source_file::LineRanges;
 use ruff_text_size::Ranged;
 
 use crate::checkers::ast::Checker;
@@ -162,9 +163,7 @@ pub(crate) fn unnecessary_dunder_call(checker: &Checker, call: &ast::ExprCall) {
                 let value_slice = checker.locator().slice(value.as_ref());
                 let arg_slice = checker.locator().slice(arg);
 
-                if OperatorPrecedence::from_expr(arg) > precedence {
-                    // if it's something that can reasonably be removed from parentheses,
-                    // we'll do that.
+                if can_omit_parentheses(checker, arg, precedence) {
                     fixed = Some((
                         format!("{value_slice} {replacement} {arg_slice}"),
                         precedence,
@@ -182,9 +181,7 @@ pub(crate) fn unnecessary_dunder_call(checker: &Checker, call: &ast::ExprCall) {
                 let value_slice = checker.locator().slice(value.as_ref());
                 let arg_slice = checker.locator().slice(arg);
 
-                if OperatorPrecedence::from_expr(arg) > precedence {
-                    // if it's something that can reasonably be removed from parentheses,
-                    // we'll do that.
+                if can_omit_parentheses(checker, arg, precedence) {
                     fixed = Some((
                         format!("{arg_slice} {replacement} {value_slice}"),
                         precedence,
@@ -242,6 +239,12 @@ pub(crate) fn unnecessary_dunder_call(checker: &Checker, call: &ast::ExprCall) {
             call.range(),
         )));
     }
+}
+
+fn can_omit_parentheses(checker: &Checker, arg: &Expr, precedence: OperatorPrecedence) -> bool {
+    // The argument may rely on the call's parentheses for implicit line continuation.
+    OperatorPrecedence::from_expr(arg) > precedence
+        && !checker.locator().contains_line_break(arg.range())
 }
 
 /// Return `true` if this is a dunder method that is allowed to be called explicitly.

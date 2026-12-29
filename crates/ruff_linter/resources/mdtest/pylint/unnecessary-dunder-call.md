@@ -1166,3 +1166,65 @@ help: Use `@=` operator
     |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Multiline arguments
+
+Operator replacements preserve implicit line continuation even when the argument binds more tightly
+than the operator.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: unnecessary-dunder-call
+result = x.__gt__((2 *  # double the threshold
+                   threshold))
+
+# snapshot: unnecessary-dunder-call
+difference = x.__rsub__(
+    price *
+    quantity
+)
+```
+
+```snapshot
+error[PLC2801]: Unnecessary dunder call to `__gt__`. Use `>` operator.
+ --> src/mdtest_snippet.py:2:10
+  |
+2 |   result = x.__gt__((2 *  # double the threshold
+  |  __________^
+3 | |                    threshold))
+  | |______________________________^
+help: Use `>` operator
+  |
+1 | # snapshot: unnecessary-dunder-call
+  - result = x.__gt__((2 *  # double the threshold
+  -                    threshold))
+2 + result = x > (2 *  # double the threshold
+3 +                    threshold)
+4 |
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PLC2801]: Unnecessary dunder call to `__rsub__`. Use `-` operator.
+ --> src/mdtest_snippet.py:6:14
+  |
+6 |   difference = x.__rsub__(
+  |  ______________^
+7 | |     price *
+8 | |     quantity
+9 | | )
+  | |_^
+help: Use `-` operator
+  |
+5 | # snapshot: unnecessary-dunder-call
+  - difference = x.__rsub__(
+  -     price *
+  -     quantity
+  - )
+6 + difference = (price *
+7 +     quantity) - x
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

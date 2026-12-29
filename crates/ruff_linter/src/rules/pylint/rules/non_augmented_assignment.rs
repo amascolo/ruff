@@ -1,9 +1,12 @@
+use std::borrow::Cow;
+
 use ast::Expr;
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast as ast;
 use ruff_python_ast::comparable::ComparableExpr;
 use ruff_python_ast::token::parenthesized_range;
 use ruff_python_ast::{ExprBinOp, ExprRef, Operator};
+use ruff_python_edits::needs_line_continuation;
 use ruff_text_size::{Ranged, TextRange};
 
 use crate::checkers::ast::Checker;
@@ -75,7 +78,8 @@ use crate::{AlwaysFixableViolation, Edit, Fix};
 /// `a = a * b` would broadcast to a new shape or promote the dtype. The same
 /// applies to `a @= b`, which requires the product to have the target's shape.
 ///
-/// The fix replaces the whole statement, so any comments inside it are lost.
+/// The fix removes comments inside the statement unless they are part of the retained
+/// target or operand.
 #[derive(ViolationMetadata)]
 #[violation_metadata(preview_since = "v0.3.7", category = Category::Pedantic)]
 pub(crate) struct NonAugmentedAssignment {
@@ -171,9 +175,16 @@ fn augmented_assignment(
 
     let right_operand_range =
         parenthesized_range(right_operand_ref, parent, tokens).unwrap_or(right_operand.range());
-    let right_operand_expr = locator.slice(right_operand_range);
-
-    let target_expr = locator.slice(target);
+    let standalone = |range: TextRange| {
+        let text = locator.slice(range);
+        if needs_line_continuation(range, tokens, checker.source()) {
+            Cow::Owned(format!("({text})"))
+        } else {
+            Cow::Borrowed(text)
+        }
+    };
+    let right_operand_expr = standalone(right_operand_range);
+    let target_expr = standalone(target.range());
 
     let new_content = format!("{target_expr} {operator} {right_operand_expr}");
 

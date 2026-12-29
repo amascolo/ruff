@@ -65,8 +65,8 @@ note: This is an unsafe fix and may change runtime behavior
 ## Target already on the left
 
 Commutativity is irrelevant when the target is the left-hand operand, so a unary operand needs no
-literal check at all. The right-hand side of an augmented assignment accepts any expression, so the
-moved operand never needs new parentheses either.
+literal check at all. The moved operand needs no new parentheses for precedence, though it may
+need them for line continuation.
 
 ```py
 to_multiply = to_multiply**-1  # snapshot: non-augmented-assignment
@@ -870,3 +870,123 @@ a_number = index = a_number + 1
 index = index * index + 10
 some_string = "a very long start to the string" + some_string
 ```
+
+## Line continuation
+
+The fix adds parentheses when the operand or target relies on the surrounding parentheses
+for line continuation. An explicit backslash continuation needs no extra parentheses.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: non-augmented-assignment
+x = (x + 1  # base
+     ** 2)
+
+# snapshot: non-augmented-assignment
+count = (-
+         1 + count)
+
+# snapshot: non-augmented-assignment
+(record
+ .total) = record.total + amount
+
+# snapshot: non-augmented-assignment
+x = x + 1 \
+    ** 2
+```
+
+```snapshot
+error[PLR6104]: Use `+=` to perform an augmented assignment directly
+ --> src/mdtest_snippet.py:2:1
+  |
+2 | / x = (x + 1  # base
+3 | |      ** 2)
+  | |__________^
+help: Replace with augmented assignment
+  |
+1 | # snapshot: non-augmented-assignment
+  - x = (x + 1  # base
+2 + x += (1  # base
+3 |      ** 2)
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PLR6104]: Use `+=` to perform an augmented assignment directly
+ --> src/mdtest_snippet.py:6:1
+  |
+6 | / count = (-
+7 | |          1 + count)
+  | |___________________^
+help: Replace with augmented assignment
+  |
+5 | # snapshot: non-augmented-assignment
+  - count = (-
+  -          1 + count)
+6 + count += (-
+7 +          1)
+8 |
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PLR6104]: Use `+=` to perform an augmented assignment directly
+  --> src/mdtest_snippet.py:10:1
+   |
+10 | / (record
+11 | |  .total) = record.total + amount
+   | |________________________________^
+help: Replace with augmented assignment
+   |
+10 | (record
+   -  .total) = record.total + amount
+11 +  .total) += amount
+12 |
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PLR6104]: Use `+=` to perform an augmented assignment directly
+  --> src/mdtest_snippet.py:14:1
+   |
+14 | / x = x + 1 \
+15 | |     ** 2
+   | |________^
+help: Replace with augmented assignment
+   |
+13 | # snapshot: non-augmented-assignment
+   - x = x + 1 \
+14 + x += 1 \
+15 |     ** 2
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->
+
+Without parentheses, the second string literal would become a separate statement.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: non-augmented-assignment
+message = (message + "Hello, "
+"world!")
+```
+
+```snapshot
+error[PLR6104]: Use `+=` to perform an augmented assignment directly
+  --> src/mdtest_snippet.py:17:1
+   |
+17 | / message = (message + "Hello, "
+18 | | "world!")
+   | |_________^
+help: Replace with augmented assignment
+   |
+16 | # snapshot: non-augmented-assignment
+   - message = (message + "Hello, "
+17 + message += ("Hello, "
+18 | "world!")
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

@@ -501,3 +501,61 @@ help: Replace with `deque()`
 ```
 
 <!-- fmt:on -->
+
+## Parentheses around `maxlen`
+
+An assignment expression needs parentheses as a keyword argument, even when the positional
+argument omitted them. A `yield` expression needs parentheses in either position.
+
+```py
+from collections import deque
+
+
+def f():
+    # snapshot: unnecessary-empty-iterable-within-deque-call
+    deque([], (x := 10))
+    # snapshot: unnecessary-empty-iterable-within-deque-call
+    deque([], y := 20)
+    # snapshot: unnecessary-empty-iterable-within-deque-call
+    deque([], maxlen=(yield))
+```
+
+```snapshot
+error[RUF037]: Unnecessary empty iterable within a deque call
+ --> src/mdtest_snippet.py:6:5
+  |
+6 |     deque([], (x := 10))
+  |     ^^^^^^^^^^^^^^^^^^^^
+help: Replace with `deque(maxlen=...)`
+  |
+5 |     # snapshot: unnecessary-empty-iterable-within-deque-call
+  -     deque([], (x := 10))
+6 +     deque(maxlen=(x := 10))
+7 |     # snapshot: unnecessary-empty-iterable-within-deque-call
+  |
+
+error[RUF037]: Unnecessary empty iterable within a deque call
+ --> src/mdtest_snippet.py:8:5
+  |
+8 |     deque([], y := 20)
+  |     ^^^^^^^^^^^^^^^^^^
+help: Replace with `deque(maxlen=...)`
+  |
+7 |     # snapshot: unnecessary-empty-iterable-within-deque-call
+  -     deque([], y := 20)
+8 +     deque(maxlen=(y := 20))
+9 |     # snapshot: unnecessary-empty-iterable-within-deque-call
+  |
+
+error[RUF037]: Unnecessary empty iterable within a deque call
+  --> src/mdtest_snippet.py:10:5
+   |
+10 |     deque([], maxlen=(yield))
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `deque(maxlen=...)`
+   |
+9  |     # snapshot: unnecessary-empty-iterable-within-deque-call
+   -     deque([], maxlen=(yield))
+10 +     deque(maxlen=(yield))
+   |
+```

@@ -145,7 +145,12 @@ fn fix_unnecessary_literal_in_deque(
                 .unwrap_or(deque.func.range()),
         );
         let len_str = checker.locator().slice(maxlen);
-        let deque_str = format!("{deque_name}(maxlen={len_str})");
+        let deque_str = match maxlen {
+            Expr::Named(_) | Expr::Yield(_) | Expr::YieldFrom(_) => {
+                format!("{deque_name}(maxlen=({len_str}))")
+            }
+            _ => format!("{deque_name}(maxlen={len_str})"),
+        };
         Edit::range_replacement(deque_str, deque.range())
     } else {
         remove_argument(

@@ -1312,3 +1312,63 @@ help: Use `len()` builtin
    |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## String annotations with escapes or implicit concatenation
+
+Escapes and implicit concatenation prevent mapping the receiver back to a source range. Ruff
+reports the call without offering an edit.
+
+```py
+x: "Annotated[int, a.__add__(1)]" ""  # snapshot: unnecessary-dunder-call
+y: "Annotated[int, a.__contains__(\"key\")]"  # snapshot: unnecessary-dunder-call
+
+s: "Annotated[int, a.__str__()]" ""  # snapshot: unnecessary-dunder-call
+
+len = None
+z: "Annotated[int, a.__len__()]" ""  # ok
+```
+
+```snapshot
+error[PLC2801]: Unnecessary dunder call to `__add__`. Use `+` operator.
+ --> src/mdtest_snippet.py:1:4
+  |
+1 | x: "Annotated[int, a.__add__(1)]" ""  # snapshot: unnecessary-dunder-call
+  |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Use `+` operator
+
+error[PLC2801]: Unnecessary dunder call to `__contains__`. Use `in` operator.
+ --> src/mdtest_snippet.py:2:4
+  |
+2 | y: "Annotated[int, a.__contains__(\"key\")]"  # snapshot: unnecessary-dunder-call
+  |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Use `in` operator
+
+error[PLC2801]: Unnecessary dunder call to `__str__`. Use `str()` builtin.
+ --> src/mdtest_snippet.py:4:4
+  |
+4 | s: "Annotated[int, a.__str__()]" ""  # snapshot: unnecessary-dunder-call
+  |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Use `str()` builtin
+```
+
+## Simple string annotations
+
+Ruff can still recover receiver parentheses when it visits the lambda body later.
+
+```py
+x: "Annotated[int, lambda: (a - b).__rsub__(c)]"  # snapshot: unnecessary-dunder-call
+```
+
+```snapshot
+error[PLC2801]: Unnecessary dunder call to `__rsub__`. Use `-` operator.
+ --> src/mdtest_snippet.py:1:28
+  |
+1 | x: "Annotated[int, lambda: (a - b).__rsub__(c)]"  # snapshot: unnecessary-dunder-call
+  |                            ^^^^^^^^^^^^^^^^^^^
+help: Use `-` operator
+  |
+  - x: "Annotated[int, lambda: (a - b).__rsub__(c)]"  # snapshot: unnecessary-dunder-call
+1 + x: "Annotated[int, lambda: c - (a - b)]"  # snapshot: unnecessary-dunder-call
+  |
+note: This is an unsafe fix and may change runtime behavior
+```

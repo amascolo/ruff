@@ -161,10 +161,21 @@ pub(crate) fn unnecessary_dunder_call(checker: &Checker, call: &ast::ExprCall) {
         };
 
         match (&*call.arguments.args, dunder) {
+            ([], DunderReplacement::Builtin(replacement, _))
+                if !checker.semantic().has_builtin_binding(replacement) =>
+            {
+                return;
+            }
+            // In complex annotations, every node has the range of the entire string.
+            ([], DunderReplacement::Builtin(_, message))
+            | (
+                [_],
+                DunderReplacement::Operator(_, message, _)
+                | DunderReplacement::ROperator(_, message, _),
+            ) if checker.semantic().in_complex_string_type_definition() => {
+                title = Some(message.to_string());
+            }
             ([], DunderReplacement::Builtin(replacement, message)) => {
-                if !checker.semantic().has_builtin_binding(replacement) {
-                    return;
-                }
                 fixed = Some((
                     // Only `yield` and `yield from` require grouping as a sole argument.
                     format!("{replacement}({})", receiver(OperatorPrecedence::Yield)),

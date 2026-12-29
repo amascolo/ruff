@@ -9,7 +9,7 @@ use ruff_text_size::{Ranged, TextLen, TextRange, TextSize};
 
 use crate::name::{Name, QualifiedName, QualifiedNameBuilder};
 use crate::statement_visitor::StatementVisitor;
-use crate::token::{Tokens, parenthesized_range};
+use crate::token::{TokenIterWithContext, Tokens, parenthesized_range};
 use crate::visitor::Visitor;
 use crate::{
     self as ast, Arguments, AtomicNodeIndex, CmpOp, DictItem, ExceptHandler, Expr, ExprNoneLiteral,
@@ -1600,6 +1600,24 @@ pub fn is_empty_f_string(expr: &ast::ExprFString) -> bool {
     })
 }
 
+/// Returns whether an expression relies on enclosing delimiters for implicit line continuation.
+/// This checks only the expression's range, excluding optional parentheses around it.
+pub fn needs_line_continuation(expr: &Expr, tokens: &Tokens, source: &str) -> bool {
+    if !source.contains_line_break(expr.range()) {
+        return false;
+    }
+
+    let mut tokens = TokenIterWithContext::new(tokens.in_range(expr.range()));
+    while let Some(token) = tokens.next() {
+        if token.kind().is_any_newline() && !tokens.in_parenthesized_context() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Builds a comparison, preserving operand parentheses within `parent` and adding them for line
+/// continuation. Callers must account for operator precedence.
 pub fn generate_comparison(
     left: &Expr,
     ops: &[CmpOp],
@@ -1612,10 +1630,19 @@ pub fn generate_comparison(
     let end = comparators.last().map_or_else(|| left.end(), Ranged::end);
     let mut contents = String::with_capacity(usize::from(end - start));
 
-    // Add the left side of the comparison.
-    contents.push_str(
-        &source[parenthesized_range(left.into(), parent, tokens).unwrap_or(left.range())],
-    );
+    let push_operand = |contents: &mut String, operand: &Expr| {
+        if let Some(range) = parenthesized_range(operand.into(), parent, tokens) {
+            contents.push_str(&source[range]);
+        } else if needs_line_continuation(operand, tokens, source) {
+            contents.push('(');
+            contents.push_str(&source[operand.range()]);
+            contents.push(')');
+        } else {
+            contents.push_str(&source[operand.range()]);
+        }
+    };
+
+    push_operand(&mut contents, left);
 
     for (op, comparator) in ops.iter().zip(comparators) {
         // Add the operator.
@@ -1632,11 +1659,7 @@ pub fn generate_comparison(
             CmpOp::IsNot => " is not ",
         });
 
-        // Add the right side of the comparison.
-        contents.push_str(
-            &source[parenthesized_range(comparator.into(), parent, tokens)
-                .unwrap_or(comparator.range())],
-        );
+        push_operand(&mut contents, comparator);
     }
 
     contents

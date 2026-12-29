@@ -153,3 +153,35 @@ help: Convert to `is not`
 2 + assert re.search(r"^.:\\Users\\[^\\]*\\Downloads\\.*") is not None
   |
 ```
+
+## Implicit line continuation in a comparison operand
+
+The fix parenthesizes the method call so the assertion continues across the line break before `.search`.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: not-is-test
+assert not (pattern
+    .search(text) is None)
+```
+
+```snapshot
+error[E714]: Test for object identity should be `is not`
+ --> src/mdtest_snippet.py:2:13
+  |
+2 |   assert not (pattern
+  |  _____________^
+3 | |     .search(text) is None)
+  | |_________________________^
+help: Convert to `is not`
+  |
+1 | # snapshot: not-is-test
+  - assert not (pattern
+  -     .search(text) is None)
+2 + assert (pattern
+3 +     .search(text)) is not None
+  |
+```
+
+<!-- fmt:on -->

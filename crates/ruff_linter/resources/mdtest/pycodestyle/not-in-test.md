@@ -144,3 +144,34 @@ help: Convert to `not in`
 3 |     pass
   |
 ```
+
+## Implicit line continuation in a comparison operand
+
+The fix wraps the method call to keep the attribute access after the comment on the same logical line.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: not-in-test
+assert not (key in cache  # Check the local cache first.
+    .keys())
+```
+
+```snapshot
+error[E713]: Test for membership should be `not in`
+ --> src/mdtest_snippet.py:2:13
+  |
+2 |   assert not (key in cache  # Check the local cache first.
+  |  _____________^
+3 | |     .keys())
+  | |___________^
+help: Convert to `not in`
+  |
+1 | # snapshot: not-in-test
+  - assert not (key in cache  # Check the local cache first.
+2 + assert key not in (cache  # Check the local cache first.
+3 |     .keys())
+  |
+```
+
+<!-- fmt:on -->

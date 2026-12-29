@@ -833,3 +833,41 @@ note: This is an unsafe fix and may change runtime behavior
 ```
 
 <!-- fmt:on -->
+
+## Implicit line continuation in a comparison operand
+
+The call to `Default` relies on the set braces for line continuation. The call to `lookup` has its
+own parentheses around the line breaks.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: single-item-membership-test
+assert lookup(
+    key
+) in {Default
+    ()}
+```
+
+```snapshot
+error[FURB171]: Membership test against single-item container
+ --> src/mdtest_snippet.py:2:8
+  |
+2 |   assert lookup(
+  |  ________^
+3 | |     key
+4 | | ) in {Default
+5 | |     ()}
+  | |_______^
+help: Convert to equality test
+  |
+3 |     key
+  - ) in {Default
+  -     ()}
+4 + ) == (Default
+5 +     ())
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

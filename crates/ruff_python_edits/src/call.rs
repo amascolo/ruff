@@ -1,6 +1,6 @@
-use ruff_python_ast::token::{TokenIterWithContext, Tokens, parenthesized_range};
+use ruff_python_ast::helpers::needs_line_continuation;
+use ruff_python_ast::token::{Tokens, parenthesized_range};
 use ruff_python_ast::{self as ast, AnyNodeRef, Expr, ExprCall, OperatorPrecedence};
-use ruff_source_file::LineRanges;
 use ruff_text_size::Ranged;
 
 /// Returns source code that replaces a call with one of its arguments.
@@ -69,19 +69,8 @@ pub fn unwrapped_call_argument(
 
     // Newlines inside the argument's own delimiters do not need the outer call's parentheses.
     // For example, `f(\n1)` can stand alone, but `math\n.floor(1)` cannot.
-    let mut needs_line_continuation = false;
-    if source.contains_line_break(argument.range()) {
-        let mut argument_tokens = TokenIterWithContext::new(tokens.in_range(argument.range()));
-        while let Some(token) = argument_tokens.next() {
-            if token.kind().is_any_newline() && !argument_tokens.in_parenthesized_context() {
-                needs_line_continuation = true;
-                break;
-            }
-        }
-    }
-
     let needs_parens = needs_boundary_parens
-        || needs_line_continuation
+        || needs_line_continuation(argument, tokens, source)
         || (OperatorPrecedence::from(argument) < OperatorPrecedence::CallAttribute
             && !parent_allows_unparenthesized)
         || matches!(

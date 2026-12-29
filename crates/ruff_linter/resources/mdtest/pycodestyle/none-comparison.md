@@ -233,3 +233,39 @@ A `None` comparison at the end of this mixed comparison chain is not reported.
 ```py
 assert x in c > 0 == None
 ```
+
+## Implicit line continuation in a comparison operand
+
+The fix makes each operand independent of surrounding delimiters, so it groups the split method
+call even though the assertion retains its parentheses.
+
+<!-- fmt:off -->
+
+```py
+assert (
+    query.filter(active=True)
+    .first()
+    == None  # snapshot: none-comparison
+)
+```
+
+```snapshot
+error[E711]: Comparison to `None` should be `cond is None`
+ --> src/mdtest_snippet.py:4:8
+  |
+4 |     == None  # snapshot: none-comparison
+  |        ^^^^
+help: Replace with `cond is None`
+  |
+1 | assert (
+  -     query.filter(active=True)
+  -     .first()
+  -     == None  # snapshot: none-comparison
+2 +     (query.filter(active=True)
+3 +     .first()) is None  # snapshot: none-comparison
+4 | )
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

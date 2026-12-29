@@ -801,3 +801,68 @@ help: Remove `len`
     |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Assignment expressions
+
+The fix parenthesizes assignment expressions even when the only parentheses belong to the call.
+
+```py
+# snapshot: len-test
+while not len(
+    (line := "text")  # comment
+) and retry:
+    pass
+
+# snapshot: len-test
+if cached or len((items := ["item"])):
+    pass
+
+# snapshot: len-test
+assert len(matches := [x for x in items if x])
+```
+
+```snapshot
+error[PLC1802]: `len(line := "text")` used as condition without comparison
+ --> src/mdtest_snippet.py:2:11
+  |
+2 |   while not len(
+  |  ___________^
+3 | |     (line := "text")  # comment
+4 | | ) and retry:
+  | |_^
+help: Remove `len`
+  |
+1 | # snapshot: len-test
+  - while not len(
+  -     (line := "text")  # comment
+  - ) and retry:
+2 + while not (line := "text") and retry:
+3 |     pass
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PLC1802]: `len(items := ["item"])` used as condition without comparison
+ --> src/mdtest_snippet.py:8:14
+  |
+8 | if cached or len((items := ["item"])):
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `len`
+  |
+7 | # snapshot: len-test
+  - if cached or len((items := ["item"])):
+8 + if cached or (items := ["item"]):
+9 |     pass
+  |
+
+error[PLC1802]: `len(matches := [x for x in items if x])` used as condition without comparison
+  --> src/mdtest_snippet.py:12:8
+   |
+12 | assert len(matches := [x for x in items if x])
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `len`
+   |
+11 | # snapshot: len-test
+   - assert len(matches := [x for x in items if x])
+12 + assert (matches := [x for x in items if x])
+   |
+```

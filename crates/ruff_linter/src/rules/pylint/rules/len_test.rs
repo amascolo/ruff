@@ -106,12 +106,17 @@ pub(crate) fn len_test(checker: &Checker, call: &ExprCall) {
         return;
     }
 
-    let replacement = checker.locator().slice(argument.range()).to_string();
+    let expression = checker.locator().slice(argument.range());
+    let replacement = if argument.is_named_expr() {
+        format!("({expression})")
+    } else {
+        expression.to_string()
+    };
 
     checker
         .report_diagnostic(
             LenTest {
-                expression: SourceCodeSnippet::new(replacement.clone()),
+                expression: SourceCodeSnippet::from_str(expression),
             },
             call.range(),
         )

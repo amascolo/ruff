@@ -229,8 +229,11 @@ pub(crate) fn unnecessary_dunder_call(checker: &Checker, call: &ast::ExprCall) {
             && checker
                 .semantic()
                 .current_expression_parent()
-                .is_some_and(|parent| {
-                    !parent.is_call_expr() && OperatorPrecedence::from_expr(parent) > precedence
+                .is_some_and(|parent| match parent {
+                    Expr::Call(_) => false,
+                    // Unpacking in a collection display requires at least bitwise OR precedence.
+                    Expr::Starred(_) => precedence < OperatorPrecedence::BitOr,
+                    _ => OperatorPrecedence::from_expr(parent) > precedence,
                 });
 
         if wrap_in_paren {

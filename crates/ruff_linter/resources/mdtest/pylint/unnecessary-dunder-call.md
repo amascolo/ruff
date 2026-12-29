@@ -1166,3 +1166,43 @@ help: Use `@=` operator
     |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Starred expressions
+
+Tuple unpacking requires parentheses around comparisons. A bitwise OR can follow `*` directly.
+
+```py
+# snapshot: unnecessary-dunder-call
+result = (*x.__gt__(2),)
+# snapshot: unnecessary-dunder-call
+result = (*x.__or__(y),)
+```
+
+```snapshot
+error[PLC2801]: Unnecessary dunder call to `__gt__`. Use `>` operator.
+ --> src/mdtest_snippet.py:2:12
+  |
+2 | result = (*x.__gt__(2),)
+  |            ^^^^^^^^^^^
+help: Use `>` operator
+  |
+1 | # snapshot: unnecessary-dunder-call
+  - result = (*x.__gt__(2),)
+2 + result = (*(x > 2),)
+3 | # snapshot: unnecessary-dunder-call
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PLC2801]: Unnecessary dunder call to `__or__`. Use `|` operator.
+ --> src/mdtest_snippet.py:4:12
+  |
+4 | result = (*x.__or__(y),)
+  |            ^^^^^^^^^^^
+help: Use `|` operator
+  |
+3 | # snapshot: unnecessary-dunder-call
+  - result = (*x.__or__(y),)
+4 + result = (*x | y,)
+  |
+note: This is an unsafe fix and may change runtime behavior
+```

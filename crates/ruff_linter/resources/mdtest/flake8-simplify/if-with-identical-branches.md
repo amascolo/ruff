@@ -626,3 +626,42 @@ help: Combine `if` branches
 13 |     errors = 1
    |
 ```
+
+## Explicit line continuation
+
+The blank line after the backslash terminates the retained branch's last statement.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: if-with-identical-branches
+if a:
+    run() \
+
+elif b:
+    run()
+```
+
+```snapshot
+error[SIM114]: Combine `if` branches using logical `or` operator
+ --> src/mdtest_snippet.py:2:1
+  |
+2 | / if a:
+3 | |     run() \
+4 | |
+5 | | elif b:
+6 | |     run()
+  | |_________^
+help: Combine `if` branches
+  |
+1 | # snapshot: if-with-identical-branches
+  - if a:
+2 + if a or b:
+3 |     run() \
+4 |
+  - elif b:
+  -     run()
+  |
+```
+
+<!-- fmt:on -->

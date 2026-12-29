@@ -5,7 +5,7 @@ use anyhow::Result;
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::comparable::ComparableStmt;
 use ruff_python_ast::stmt_if::{IfElifBranch, if_elif_branches};
-use ruff_python_ast::token::parenthesized_range;
+use ruff_python_ast::token::{TokenKind, Tokens, parenthesized_range};
 use ruff_python_ast::{self as ast, Expr};
 use ruff_python_trivia::{SimpleTokenKind, SimpleTokenizer};
 use ruff_source_file::LineRanges;
@@ -112,7 +112,7 @@ fn merge_branches(
     current_branch: &IfElifBranch,
     following_branch: &IfElifBranch,
     locator: &Locator,
-    tokens: &ruff_python_ast::token::Tokens,
+    tokens: &Tokens,
 ) -> Result<Fix> {
     // Identify the colon (`:`) at the end of the current branch's test.
     let Some(current_branch_colon) =
@@ -122,10 +122,15 @@ fn merge_branches(
         return Err(anyhow::anyhow!("Expected colon after test"));
     };
 
-    let deletion_edit = Edit::deletion(
-        locator.full_line_end(current_branch.end()),
-        locator.full_line_end(following_branch.end()),
-    );
+    // Keep the logical newline even when a backslash continues the statement onto a blank line.
+    let between_branches = TextRange::new(current_branch.end(), following_branch.start());
+    let newline = tokens
+        .in_range(between_branches)
+        .iter()
+        .find(|token| token.kind() == TokenKind::Newline)
+        .ok_or_else(|| anyhow::anyhow!("Expected newline between branches"))?;
+    let deletion_edit =
+        Edit::deletion(newline.end(), locator.full_line_end(following_branch.end()));
 
     // If the following test isn't parenthesized, consider parenthesizing it.
     let following_branch_test = if let Some(range) =

@@ -182,18 +182,19 @@ fn extract_noqa_line_for(tokens: &Tokens, locator: &Locator, indexer: &Indexer) 
             + usize::from(shebang_mapping.is_some()),
     );
 
-    let all_mappings = SortedMergeIter {
+    let string_mappings = SortedMergeIter {
         left: interpolated_string_mappings.into_iter().peekable(),
         right: string_mappings.into_iter().peekable(),
     };
+    // A leading shebang precedes all strings, but a line continuation can precede it.
     let all_mappings = SortedMergeIter {
-        left: all_mappings.peekable(),
+        left: shebang_mapping
+            .into_iter()
+            .chain(string_mappings)
+            .peekable(),
         right: continuation_mappings.into_iter().peekable(),
     };
 
-    if let Some(mapping) = shebang_mapping {
-        mappings.push_mapping(mapping);
-    }
     for mapping in all_mappings {
         mappings.push_mapping(mapping);
     }
@@ -561,6 +562,18 @@ assert foo, \
         assert_eq!(
             noqa_mappings(contents),
             NoqaMapping::from_iter([TextRange::new(TextSize::from(0), TextSize::from(48))])
+        );
+    }
+
+    #[test]
+    fn noqa_indented_shebang_after_continuation() {
+        let contents = "\\\n #!/usr/bin/env python3\n";
+        assert_eq!(
+            noqa_mappings(contents),
+            NoqaMapping::from_iter([
+                TextRange::new(TextSize::from(0), TextSize::from(2)),
+                TextRange::new(TextSize::from(3), contents.text_len()),
+            ])
         );
     }
 

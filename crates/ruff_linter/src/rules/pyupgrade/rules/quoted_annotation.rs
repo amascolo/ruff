@@ -1,13 +1,10 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
-use ruff_python_ast::Stmt;
-use ruff_python_ast::token::TokenKind;
-use ruff_python_semantic::SemanticModel;
-use ruff_source_file::LineRanges;
-use ruff_text_size::{TextLen, TextRange, TextSize};
+use ruff_text_size::TextRange;
 
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
-use crate::{AlwaysFixableViolation, Edit, Fix};
+use crate::fix::edits::unquote_annotation;
+use crate::{AlwaysFixableViolation, Fix};
 
 /// ## What it does
 /// Checks for the presence of unnecessary quotes in type annotations.
@@ -111,24 +108,7 @@ pub(crate) fn quoted_annotation(checker: &Checker, annotation: &str, range: Text
         return;
     }
 
-    let placeholder_range = TextRange::up_to(annotation.text_len());
-    let spans_multiple_lines = annotation.contains_line_break(placeholder_range);
-
-    let last_token_is_comment = checker
-        .tokens()
-        .iter()
-        .rfind(|tok| !tok.kind().is_any_newline())
-        .is_some_and(|tok| tok.kind() == TokenKind::Comment);
-
-    let new_content = match (spans_multiple_lines, last_token_is_comment) {
-        (_, false) if in_parameter_annotation(range.start(), checker.semantic()) => {
-            annotation.to_string()
-        }
-        (false, false) => annotation.to_string(),
-        (true, false) => format!("({annotation})"),
-        (_, true) => format!("({annotation}\n)"),
-    };
-    let unquote_edit = Edit::range_replacement(new_content, range);
+    let unquote_edit = unquote_annotation(annotation, range, checker.tokens(), checker.semantic());
 
     let fix = if add_future_import {
         let import_edit = checker.importer().add_future_import();
@@ -140,12 +120,4 @@ pub(crate) fn quoted_annotation(checker: &Checker, annotation: &str, range: Text
     checker
         .report_diagnostic(QuotedAnnotation, range)
         .set_fix(fix);
-}
-
-fn in_parameter_annotation(offset: TextSize, semantic: &SemanticModel) -> bool {
-    let Stmt::FunctionDef(stmt) = semantic.current_statement() else {
-        return false;
-    };
-
-    stmt.parameters.range.contains(offset)
 }

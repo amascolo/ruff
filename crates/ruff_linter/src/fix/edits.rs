@@ -412,6 +412,34 @@ pub(crate) fn add_parameter(
     }
 }
 
+/// Remove quotes from an annotation, preserving line breaks and trailing comments.
+pub(crate) fn unquote_annotation(
+    annotation: &str,
+    range: TextRange,
+    annotation_tokens: &Tokens,
+    semantic: &SemanticModel,
+) -> Edit {
+    let ends_in_comment = annotation_tokens
+        .iter()
+        .rfind(|token| !token.kind().is_any_newline())
+        .is_some_and(|token| token.kind().is_comment());
+
+    let content = if ends_in_comment {
+        // Keep the closing delimiter and any following code outside the comment.
+        format!("({annotation}\n)")
+    } else if annotation.contains_line_break(TextRange::up_to(annotation.text_len()))
+        && semantic
+            .current_statement()
+            .as_function_def_stmt()
+            .is_none_or(|function| !function.parameters.range.contains(range.start()))
+    {
+        format!("({annotation})")
+    } else {
+        annotation.to_string()
+    };
+    Edit::range_replacement(content, range)
+}
+
 /// Return a fresh binding name derived from `base` that does not shadow an
 /// existing non-builtin symbol in the current semantic scope.
 pub(crate) fn fresh_binding_name(semantic: &SemanticModel<'_>, base: &str) -> Name {

@@ -4,7 +4,8 @@ use ruff_macros::{ViolationMetadata, derive_message_formats};
 
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
-use crate::{AlwaysFixableViolation, Edit, Fix};
+use crate::fix::edits::unquote_annotation;
+use crate::{AlwaysFixableViolation, Fix};
 
 /// ## What it does
 /// Checks for quoted type annotations in stub (`.pyi`) files, which should be avoided.
@@ -46,9 +47,17 @@ impl AlwaysFixableViolation for QuotedAnnotationInStub {
 
 /// PYI020
 pub(crate) fn quoted_annotation_in_stub(checker: &Checker, annotation: &str, range: TextRange) {
-    let mut diagnostic = checker.report_diagnostic(QuotedAnnotationInStub, range);
-    diagnostic.set_fix(Fix::safe_edit(Edit::range_replacement(
-        annotation.to_string(),
-        range,
-    )));
+    let edit = unquote_annotation(annotation, range, checker.tokens(), checker.semantic());
+    // Unquote the outer annotation first so a newline can't break its string literal.
+    if checker.semantic().in_string_type_definition()
+        && edit
+            .content()
+            .is_some_and(|text| text.contains(['\r', '\n']))
+    {
+        return;
+    }
+
+    checker
+        .report_diagnostic(QuotedAnnotationInStub, range)
+        .set_fix(Fix::safe_edit(edit));
 }

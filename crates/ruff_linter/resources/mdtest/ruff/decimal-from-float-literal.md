@@ -316,3 +316,55 @@ a = 10.0
 
 val = decimal.Decimal(a)
 ```
+
+## F-string replacement fields
+
+```toml
+target-version = "py311"
+lint.select = ["RUF032"]
+```
+
+Before Python 3.12, the replacement string cannot reuse the enclosing f-string's delimiter.
+
+<!-- fmt:off -->
+
+```py
+from decimal import Decimal
+
+# snapshot: decimal-from-float-literal
+f'{Decimal(4.2)}'
+```
+
+```snapshot
+error[RUF032]: `Decimal()` called with float literal argument
+ --> src/mdtest_snippet.py:4:12
+  |
+4 | f'{Decimal(4.2)}'
+  |            ^^^
+help: Replace with string literal
+  |
+3 | # snapshot: decimal-from-float-literal
+  - f'{Decimal(4.2)}'
+4 + f'{Decimal("4.2")}'
+5 | # snapshot: decimal-from-float-literal
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+When nested f-strings use both quote characters, Ruff reports the float without a fix.
+
+```py
+# snapshot: decimal-from-float-literal
+f"{f'{Decimal(4.2)}'}"
+```
+
+```snapshot
+error[RUF032]: `Decimal()` called with float literal argument
+ --> src/mdtest_snippet.py:6:15
+  |
+6 | f"{f'{Decimal(4.2)}'}"
+  |               ^^^
+help: Replace with string literal
+```
+
+<!-- fmt:on -->

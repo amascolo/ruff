@@ -50,3 +50,9 @@ print(
         # text
     )[2:]
 )
+
+print(f"{bin(1337)[2:]}")
+f'{print(bin(1337)[2:])}'
+print(f'hex: ' f"{hex(255)[2:]}")
+print(f"{f'''{bin(42)[2:]}'''}")
+print(f"{f'{oct(8)[2:]}'}")

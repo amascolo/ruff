@@ -42,7 +42,7 @@ use ruff_python_ast::visitor::{Visitor, walk_except_handler, walk_pattern};
 use ruff_python_ast::{
     self as ast, ArgOrKeyword, Comprehension, ElifElseClause, ExceptHandler, Expr, ExprContext,
     ExprFString, ExprTString, InterpolatedStringElement, Keyword, MatchCase, ModModule, Parameter,
-    Parameters, Pattern, PythonVersion, Stmt, Suite, UnaryOp,
+    Parameters, Pattern, PythonVersion, Stmt, StringFlags, Suite, UnaryOp,
 };
 use ruff_python_ast::{PySourceType, helpers, str, visitor};
 use ruff_python_codegen::{Generator, Stylist};
@@ -390,6 +390,38 @@ impl<'a> Checker<'a> {
     fn preferred_quote(&self) -> Quote {
         self.interpolated_string_quote_style()
             .unwrap_or(self.stylist.quote())
+    }
+
+    /// Chooses a quote for a literal inserted directly into the current expression at `offset`.
+    /// Before Python 3.12, enclosing f-strings can rule out one or both quotes.
+    /// Returns `None` if neither works and the file's quote style if both work.
+    /// The caller checks that the literal's contents allow the chosen quote.
+    pub(crate) fn string_literal_quote(&self, offset: TextSize) -> Option<Quote> {
+        if self.target_version().supports_pep_701() || !self.semantic.in_f_string() {
+            return Some(self.stylist.quote());
+        }
+
+        let mut required = None;
+        for expr in self.semantic.current_expressions() {
+            let Expr::FString(expr) = expr else {
+                continue;
+            };
+            // Implicitly concatenated parts can use different delimiters.
+            if let Some(part) = expr
+                .value
+                .f_strings()
+                .find(|part| part.range().contains(offset))
+                // A single quote character cannot close a triple-quoted string.
+                && !part.flags.is_triple_quoted()
+            {
+                let quote = part.flags.quote_style();
+                if required == Some(quote) {
+                    return None;
+                }
+                required = Some(quote.opposite());
+            }
+        }
+        Some(required.unwrap_or(self.stylist.quote()))
     }
 
     /// Return the default string flags a generated `StringLiteral` node should use, given where we

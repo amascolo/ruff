@@ -1,5 +1,5 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
-use ruff_python_ast::{self as ast, Expr, ExprCall, Number, PythonVersion, UnaryOp};
+use ruff_python_ast::{self as ast, Expr, ExprCall, Number, UnaryOp};
 use ruff_source_file::find_newline;
 use ruff_text_size::Ranged;
 
@@ -179,22 +179,21 @@ fn try_create_replacement(checker: &Checker, arg: &Expr, base: Base) -> Option<S
 
     // On Python 3.11 and earlier, trying to replace an `arg` that contains a backslash
     // would create a `SyntaxError` in the f-string.
-    if checker.target_version() <= PythonVersion::PY311 && inner_source.contains('\\') {
+    if !checker.target_version().supports_pep_701() && inner_source.contains('\\') {
         return None;
     }
 
     // On Python 3.11 and earlier, trying to replace an `arg` that spans multiple lines
     // would create a `SyntaxError` in the f-string.
-    if checker.target_version() <= PythonVersion::PY311 && find_newline(inner_source).is_some() {
+    if !checker.target_version().supports_pep_701() && find_newline(inner_source).is_some() {
         return None;
     }
 
-    let quote = checker.stylist().quote();
+    let quote = checker.string_literal_quote(arg.start())?;
     let shorthand = base.shorthand();
 
-    // If the `arg` contains double quotes we need to create the f-string with single quotes
-    // to avoid a `SyntaxError` in Python 3.11 and earlier.
-    if checker.target_version() <= PythonVersion::PY311 && inner_source.contains(quote.as_str()) {
+    // Before PEP 701 the argument cannot reuse the new f-string's delimiter either.
+    if !checker.target_version().supports_pep_701() && inner_source.contains(quote.as_str()) {
         return None;
     }
 

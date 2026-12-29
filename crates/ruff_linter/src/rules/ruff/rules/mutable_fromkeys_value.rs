@@ -1,7 +1,7 @@
 use crate::codes::Category;
 use crate::fix::edits::fresh_binding_name;
 use ruff_macros::{ViolationMetadata, derive_message_formats};
-use ruff_python_ast::{self as ast, Expr};
+use ruff_python_ast::{self as ast, Expr, helpers::any_over_expr};
 use ruff_python_semantic::{SemanticModel, analyze::typing::is_mutable_expr};
 
 use ruff_python_codegen::Generator;
@@ -54,7 +54,7 @@ use crate::{Edit, Fix, FixAvailability, Violation};
 pub(crate) struct MutableFromkeysValue;
 
 impl Violation for MutableFromkeysValue {
-    const FIX_AVAILABILITY: FixAvailability = FixAvailability::Always;
+    const FIX_AVAILABILITY: FixAvailability = FixAvailability::Sometimes;
 
     #[derive_message_formats]
     fn message(&self) -> String {
@@ -90,6 +90,12 @@ pub(crate) fn mutable_fromkeys_value(checker: &Checker, call: &ast::ExprCall) {
     }
 
     let mut diagnostic = checker.report_diagnostic(MutableFromkeysValue, call.range());
+
+    // Python forbids assignment expressions anywhere in a comprehension iterable.
+    if any_over_expr(keys, Expr::is_named_expr) {
+        return;
+    }
+
     diagnostic.set_fix(Fix::unsafe_edit(Edit::range_replacement(
         generate_dict_comprehension(keys, value, checker.generator(), checker.semantic()),
         call.range(),

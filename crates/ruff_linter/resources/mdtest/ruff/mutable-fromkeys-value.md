@@ -198,3 +198,31 @@ help: Replace with comprehension
    |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Assignment expressions in keys
+
+Python forbids assignment expressions anywhere in a comprehension's iterable, so Ruff reports
+the mutable value without offering a fix.
+
+```py
+# snapshot: mutable-fromkeys-value
+dict.fromkeys((keys := "abc"), [])
+# snapshot: mutable-fromkeys-value
+dict.fromkeys(sorted(keys := "abc"), {})
+```
+
+```snapshot
+error[RUF024]: Do not pass mutable objects as values to `dict.fromkeys`
+ --> src/mdtest_snippet.py:2:1
+  |
+2 | dict.fromkeys((keys := "abc"), [])
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with comprehension
+
+error[RUF024]: Do not pass mutable objects as values to `dict.fromkeys`
+ --> src/mdtest_snippet.py:4:1
+  |
+4 | dict.fromkeys(sorted(keys := "abc"), {})
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with comprehension
+```

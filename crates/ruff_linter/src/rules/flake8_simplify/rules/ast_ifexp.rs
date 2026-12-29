@@ -8,6 +8,7 @@ use ruff_python_ast::token::parenthesized_range;
 
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
+use crate::fix::edits::pad_start;
 use crate::{AlwaysFixableViolation, Edit, Fix, FixAvailability, Violation};
 
 /// ## What it does
@@ -267,25 +268,26 @@ pub(crate) fn if_expr_with_negated_else_as_condition(
         return;
     }
 
+    // Keep the grouping required before `if` so a lambda's colon can't start a format specifier.
+    let expr_body = checker.generator().expr(body);
+    let expr_body = if body.precedence() <= expr.precedence()
+        || matches!(body, Expr::Tuple(tuple) if !tuple.is_empty())
+    {
+        format!("({expr_body})")
+    } else {
+        expr_body
+    };
+    let expr_else = orelse_id.to_string();
+    let replacement = format!("{expr_else} if {expr_else} else {expr_body}");
     let mut diagnostic = checker.report_diagnostic(
         IfExprWithNegatedElseAsCondition {
-            expr_body: checker.generator().expr(body),
-            expr_else: checker.generator().expr(orelse),
+            expr_body,
+            expr_else,
         },
         expr.range(),
     );
-    let node = body.clone();
-    let node1 = orelse.clone();
-    let node2 = orelse.clone();
-    let node3 = ast::ExprIf {
-        test: Box::new(node2),
-        body: Box::new(node1),
-        orelse: Box::new(node),
-        range: TextRange::default(),
-        node_index: ruff_python_ast::AtomicNodeIndex::NONE,
-    };
     diagnostic.set_fix(Fix::unsafe_edit(Edit::range_replacement(
-        checker.generator().expr(&node3.into()),
+        pad_start(replacement, expr.start(), checker.locator()),
         expr.range(),
     )));
 }

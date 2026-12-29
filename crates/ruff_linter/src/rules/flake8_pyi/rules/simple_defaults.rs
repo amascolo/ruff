@@ -1,6 +1,7 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::PythonVersion;
 use ruff_python_ast::name::QualifiedName;
+use ruff_python_ast::token::parenthesized_range;
 use ruff_python_ast::{self as ast, Expr, Operator, Parameters, Stmt, UnaryOp};
 use ruff_python_semantic::{ScopeKind, SemanticModel, analyze::class::is_enumeration};
 use ruff_text_size::Ranged;
@@ -710,8 +711,11 @@ pub(crate) fn unannotated_type_alias_in_stub(checker: &Checker, value: &Expr, ta
     );
     diagnostic.try_set_fix(|| {
         let (import_edit, binding) = importer.import(target.start())?;
+        let statement = checker.semantic().current_statement();
+        let range = parenthesized_range(target.into(), statement.into(), checker.tokens())
+            .unwrap_or(target.range());
         Ok(Fix::safe_edits(
-            Edit::range_replacement(format!("{id}: {binding}"), target.range()),
+            Edit::insertion(format!(": {binding}"), range.end()),
             [import_edit],
         ))
     });

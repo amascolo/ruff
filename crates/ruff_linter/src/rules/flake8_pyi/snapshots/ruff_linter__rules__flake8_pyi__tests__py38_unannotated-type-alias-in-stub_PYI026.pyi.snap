@@ -114,7 +114,7 @@ PYI026 [*] Use `typing_extensions.TypeAlias` for type alias, e.g., `FLAG_THIS: T
 17 |     FLAG_THIS = None
    |     ^^^^^^^^^
 18 |
-19 | # these are ok
+19 | ((StrList)  # keep this comment
    |
 help: Add `TypeAlias` annotation
    |
@@ -126,4 +126,25 @@ help: Add `TypeAlias` annotation
    -     FLAG_THIS = None
 18 +     FLAG_THIS: TypeAlias = None
 19 |
+   |
+
+PYI026 [*] Use `typing_extensions.TypeAlias` for type alias, e.g., `StrList: TypeAlias = list[str]`
+  --> PYI026.pyi:19:3
+   |
+17 |     FLAG_THIS = None
+18 |
+19 | ((StrList)  # keep this comment
+   |   ^^^^^^^
+20 | ) = list[str]
+   |
+help: Add `TypeAlias` annotation
+   |
+1  | from typing import Literal, Any
+2  + from typing_extensions import TypeAlias
+3  |
+--------------------------------------------------------------------------------
+20 | ((StrList)  # keep this comment
+   - ) = list[str]
+21 + ): TypeAlias = list[str]
+22 |
    |

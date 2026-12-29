@@ -16,6 +16,9 @@ AliasNone: typing.TypeAlias = None
 class NotAnEnum:
     FLAG_THIS = None
 
+((StrList)  # keep this comment
+) = list[str]
+
 # these are ok
 from enum import Enum
 

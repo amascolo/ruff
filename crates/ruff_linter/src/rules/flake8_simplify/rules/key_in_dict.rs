@@ -102,7 +102,6 @@ fn key_in_dict(checker: &Checker, left: &Expr, right: &Expr, operator: CmpOp, pa
         },
         TextRange::new(left_range.start(), right_range.end()),
     );
-    // Delete from the start of the dot to the end of the expression.
     if let Some(dot) = SimpleTokenizer::starts_at(value.end(), checker.locator().contents())
         .skip_trivia()
         .find(|token| token.kind == SimpleTokenKind::Dot)
@@ -127,6 +126,17 @@ fn key_in_dict(checker: &Checker, left: &Expr, right: &Expr, operator: CmpOp, pa
             }
         };
 
+        // In `(obj.keys)()`, keep the parentheses around the method to produce `(obj)`.
+        if let Some(method) = parenthesized_range(func.into(), right.into(), checker.tokens()) {
+            diagnostic.set_fix(Fix::applicable_edits(
+                Edit::deletion(dot.start(), func.end()),
+                [Edit::deletion(method.end(), right.end())],
+                applicability,
+            ));
+            return;
+        }
+
+        // Delete from the start of the dot to the end of the expression.
         // If the `.keys()` is followed by (e.g.) a keyword, we need to insert a space,
         // since we're removing parentheses, which could lead to invalid syntax, as in:
         // ```python

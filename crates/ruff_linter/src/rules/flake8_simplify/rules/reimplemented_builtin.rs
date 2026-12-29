@@ -4,6 +4,7 @@ use ruff_python_ast::name::Name;
 use ruff_python_ast::traversal;
 use ruff_python_ast::{self as ast, Arguments, Comprehension, Expr, ExprContext, Stmt, UnaryOp};
 use ruff_python_codegen::Generator;
+use ruff_python_parser::semantic_errors::rebinds_comprehension_target;
 use ruff_source_file::LineRanges;
 use ruff_text_size::{Ranged, TextRange};
 
@@ -96,6 +97,13 @@ pub(crate) fn convert_for_loop_to_any_all(checker: &Checker, stmt: &Stmt) {
     // Check if any of the expressions contain an `await`, `yield`, or `yield from` expression.
     // If so, turning the code into an any() or all() call would produce a SyntaxError.
     if contains_yield_like(loop_.target) || contains_yield_like(loop_.test) {
+        return;
+    }
+
+    // A generator element cannot rebind an iteration variable.
+    if any_over_expr(loop_.test, Expr::is_named_expr)
+        && rebinds_comprehension_target(loop_.test, loop_.target)
+    {
         return;
     }
 

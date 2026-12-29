@@ -413,6 +413,105 @@ help: Replace with `return all(not check(x) for x in iterable)`
 note: This is an unsafe fix and may change runtime behavior
 ```
 
+## Assignment expressions in conditions
+
+An assignment expression in a generator cannot rebind a loop variable, including one bound by
+unpacking.
+
+```py
+def f():
+    for x in iterable:
+        if (x := check)(x):
+            return True
+    return False
+
+
+def f():
+    for x, *rest in iterable:
+        if not (rest := filter_items(rest)):
+            return False
+    return True
+```
+
+Assigning to a different name or to a local variable in a lambda body is allowed.
+
+```py
+def f():
+    # snapshot: reimplemented-builtin
+    for x in iterable:
+        if (result := check(x)):
+            return True
+    return False
+
+
+def f():
+    # snapshot: reimplemented-builtin
+    for x in iterable:
+        if check(x, lambda: (x := 1)):
+            return True
+    return False
+```
+
+```snapshot
+error[SIM110]: Use `return any((result := check(x)) for x in iterable)` instead of `for` loop
+  --> src/mdtest_snippet.py:15:5
+   |
+15 | /     for x in iterable:
+16 | |         if (result := check(x)):
+17 | |             return True
+18 | |     return False
+   | |________________^
+help: Replace with `return any((result := check(x)) for x in iterable)`
+   |
+14 |     # snapshot: reimplemented-builtin
+   -     for x in iterable:
+   -         if (result := check(x)):
+   -             return True
+   -     return False
+15 +     return any((result := check(x)) for x in iterable)
+16 |
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+error[SIM110]: Use `return any(check(x, lambda: (x := 1)) for x in iterable)` instead of `for` loop
+  --> src/mdtest_snippet.py:23:5
+   |
+23 | /     for x in iterable:
+24 | |         if check(x, lambda: (x := 1)):
+25 | |             return True
+26 | |     return False
+   | |________________^
+help: Replace with `return any(check(x, lambda: (x := 1)) for x in iterable)`
+   |
+22 |     # snapshot: reimplemented-builtin
+   -     for x in iterable:
+   -         if check(x, lambda: (x := 1)):
+   -             return True
+   -     return False
+23 +     return any(check(x, lambda: (x := 1)) for x in iterable)
+24 | def f():
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+Unlike a lambda body, a lambda's default arguments are evaluated in the enclosing scope. The
+restriction also applies to assignments inside nested comprehensions.
+
+```py
+def f():
+    for x in iterable:
+        if check(x, lambda y=(x := 1): y):
+            return True
+    return False
+
+
+def f():
+    for x in iterable:
+        if any((x := y) for y in choices):
+            return True
+    return False
+```
+
 ## Length and asynchronous any loops
 
 The replacement length is measured correctly for non-ASCII text. A suggestion that would be too

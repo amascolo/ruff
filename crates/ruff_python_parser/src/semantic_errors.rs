@@ -2140,11 +2140,30 @@ pub enum WriteToDebugKind {
 fn comprehension_target_names(
     comprehensions: &[ast::Comprehension],
 ) -> FxHashSet<&ast::name::Name> {
+    stored_names(
+        comprehensions
+            .iter()
+            .map(|comprehension| &comprehension.target),
+    )
+}
+
+fn stored_names<'a>(targets: impl IntoIterator<Item = &'a Expr>) -> FxHashSet<&'a ast::name::Name> {
     let mut visitor = helpers::StoredNameFinder::default();
-    for comprehension in comprehensions {
-        visitor.visit_expr(&comprehension.target);
+    for target in targets {
+        visitor.visit_expr(target);
     }
     visitor.names.into_values().map(|name| &name.id).collect()
+}
+
+/// Returns whether using `expr` as a comprehension element would rebind a name in `target`.
+pub fn rebinds_comprehension_target(expr: &Expr, target: &Expr) -> bool {
+    let mut visitor = ReboundComprehensionVisitor {
+        targets: stored_names([target]),
+        direct_targets: FxHashSet::default(),
+        ranges: Vec::new(),
+    };
+    visitor.visit_expr(expr);
+    !visitor.ranges.is_empty()
 }
 
 #[derive(Default)]

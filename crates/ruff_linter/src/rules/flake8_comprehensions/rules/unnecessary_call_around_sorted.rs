@@ -6,7 +6,7 @@ use crate::checkers::ast::Checker;
 use crate::codes::Category;
 use crate::preview::is_reversed_sorted_split_enabled;
 use crate::rules::flake8_comprehensions::fixes;
-use crate::{AlwaysFixableViolation, Fix};
+use crate::{Fix, FixAvailability, Violation};
 
 /// ## What it does
 /// Checks for unnecessary `list()` calls around `sorted()`. In stable mode,
@@ -56,16 +56,18 @@ pub(crate) struct UnnecessaryListCallAroundSorted {
     func: UnnecessaryFunction,
 }
 
-impl AlwaysFixableViolation for UnnecessaryListCallAroundSorted {
+impl Violation for UnnecessaryListCallAroundSorted {
+    const FIX_AVAILABILITY: FixAvailability = FixAvailability::Sometimes;
+
     #[derive_message_formats]
     fn message(&self) -> String {
         let UnnecessaryListCallAroundSorted { func } = self;
         format!("Unnecessary `{func}()` call around `sorted()`")
     }
 
-    fn fix_title(&self) -> String {
+    fn fix_title(&self) -> Option<String> {
         let UnnecessaryListCallAroundSorted { func } = self;
-        format!("Remove unnecessary `{func}()` call")
+        Some(format!("Remove unnecessary `{func}()` call"))
     }
 }
 
@@ -99,14 +101,16 @@ impl AlwaysFixableViolation for UnnecessaryListCallAroundSorted {
 #[violation_metadata(preview_since = "0.17.8", category = Category::Complexity)]
 pub(crate) struct UnnecessaryReversedCallAroundSorted;
 
-impl AlwaysFixableViolation for UnnecessaryReversedCallAroundSorted {
+impl Violation for UnnecessaryReversedCallAroundSorted {
+    const FIX_AVAILABILITY: FixAvailability = FixAvailability::Sometimes;
+
     #[derive_message_formats]
     fn message(&self) -> String {
         "Unnecessary `reversed()` call around `sorted()`".to_string()
     }
 
-    fn fix_title(&self) -> String {
-        "Remove unnecessary `reversed()` call".to_string()
+    fn fix_title(&self) -> Option<String> {
+        Some("Remove unnecessary `reversed()` call".to_string())
     }
 }
 
@@ -140,6 +144,7 @@ pub(crate) fn unnecessary_call_around_sorted(
     let Some(mut diagnostic) = diagnostic else {
         return;
     };
+    // Each node in a complex string annotation spans the entire string.
     if semantic.in_complex_string_type_definition() {
         return;
     }

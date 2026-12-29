@@ -575,3 +575,35 @@ help: Remove unnecessary `list()` call
   |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Escaped and concatenated annotations
+
+Ruff reports the redundant call without a fix because its range covers the entire annotation.
+
+```toml
+lint.preview = true
+lint.select = ["C413", "unnecessary-reversed-call-around-sorted"]
+```
+
+```py
+# snapshot: unnecessary-list-call-around-sorted
+x: "Annotated[int, list(" "sorted(items))]"
+# snapshot: unnecessary-reversed-call-around-sorted
+y: "Annotated[int, reversed(\x73orted(items))]"
+```
+
+```snapshot
+error[C413]: Unnecessary `list()` call around `sorted()`
+ --> src/mdtest_snippet.py:2:4
+  |
+2 | x: "Annotated[int, list(" "sorted(items))]"
+  |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove unnecessary `list()` call
+
+error[unnecessary-reversed-call-around-sorted]: Unnecessary `reversed()` call around `sorted()`
+ --> src/mdtest_snippet.py:4:4
+  |
+4 | y: "Annotated[int, reversed(\x73orted(items))]"
+  |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove unnecessary `reversed()` call
+```

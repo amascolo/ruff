@@ -724,7 +724,9 @@ fn get_short_circuit_edit(
         generator.expr(expr)
     };
     Edit::range_replacement(
-        if matches!(expr, Expr::Tuple(tuple) if !tuple.is_empty()) {
+        if (!in_boolean_test && expr.is_lambda_expr())
+            || matches!(expr, Expr::Tuple(tuple) if !tuple.is_empty())
+        {
             format!("({content})")
         } else {
             content

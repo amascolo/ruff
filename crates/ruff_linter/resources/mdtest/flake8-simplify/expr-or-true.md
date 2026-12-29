@@ -1136,16 +1136,16 @@ note: This is an unsafe fix and may change runtime behavior
 ```
 
 ```snapshot
-error[SIM222]: Use `lambda: 1` instead of `lambda: 1 or ...`
+error[SIM222]: Use `(lambda: 1)` instead of `(lambda: 1) or ...`
    --> src/mdtest_snippet.py:164:1
     |
 164 | (lambda: 1) or True  # SIM222
     | ^^^^^^^^^^^^^^^^^^^
-help: Replace with `lambda: 1`
+help: Replace with `(lambda: 1)`
     |
 163 | # snapshot: expr-or-true
     - (lambda: 1) or True  # SIM222
-164 + lambda: 1  # SIM222
+164 + (lambda: 1)  # SIM222
 165 | # snapshot: expr-or-true
     |
 note: This is an unsafe fix and may change runtime behavior
@@ -1263,6 +1263,45 @@ print(f"{x > y}" or "bar")  # OK
 ```
 
 <!-- fmt:on -->
+
+## Lambda operands
+
+A lambda needs parentheses after `or` or after `in` in a comprehension, even when
+simplifying nested expressions takes multiple passes.
+
+```py
+a or (lambda: set()) or True  # snapshot: expr-or-true
+
+[item for item in ((lambda: a) or b) or True]  # snapshot: expr-or-true
+```
+
+```snapshot
+error[SIM222]: Use `(lambda: set())` instead of `(lambda: set()) or ...`
+ --> src/mdtest_snippet.py:1:6
+  |
+1 | a or (lambda: set()) or True  # snapshot: expr-or-true
+  |      ^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `(lambda: set())`
+  |
+  - a or (lambda: set()) or True  # snapshot: expr-or-true
+1 + a or (lambda: set())  # snapshot: expr-or-true
+2 |
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[SIM222]: Use `(lambda: a)` instead of `(lambda: a) or ...`
+ --> src/mdtest_snippet.py:3:20
+  |
+3 | [item for item in ((lambda: a) or b) or True]  # snapshot: expr-or-true
+  |                    ^^^^^^^^^^^^^^^^
+help: Replace with `(lambda: a)`
+  |
+2 |
+  - [item for item in ((lambda: a) or b) or True]  # snapshot: expr-or-true
+3 + [item for item in ((lambda: a)) or True]  # snapshot: expr-or-true
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
 
 ## Selecting only SIM222
 

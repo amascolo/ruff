@@ -180,7 +180,7 @@ class Hash:
 Hash().digest().hex()
 ```
 
-A comment removed from inside the method chain makes the fix unsafe.
+The fix preserves comments inside the `.digest()` call.
 
 ```py
 hashed = (
@@ -205,14 +205,259 @@ error[FURB181]: Use of hashlib's `.digest().hex()`
    | |__________^
 help: Replace with `.hexdigest()`
    |
-71 |     # snapshot: hashlib-digest-hex
-   -     sha512(b"some data")
+72 |     sha512(b"some data")
    -     .digest(
-   -         # text
-   -     )
+73 +     .hexdigest(
+74 |         # text
+75 |     )
    -     .hex()
-72 +     sha512(b"some data").hexdigest()
-73 | )
+76 | )
+   |
+```
+
+## Parenthesized calls and attributes
+
+The fix preserves grouping around the hash constructor, `digest`, and `hex`, including a
+comment inside the parentheses around `digest()`.
+
+```py
+from hashlib import sha256
+
+# snapshot: hashlib-digest-hex
+f"{ (sha256().digest()  # keep this
+).hex() }"
+
+# snapshot: hashlib-digest-hex
+((sha256()).digest)().hex()
+
+# snapshot: hashlib-digest-hex
+(sha256().digest().hex)()
+```
+
+```snapshot
+error[FURB181]: Use of hashlib's `.digest().hex()`
+ --> src/mdtest_snippet.py:4:5
+  |
+4 |   f"{ (sha256().digest()  # keep this
+  |  _____^
+5 | | ).hex() }"
+  | |_______^
+help: Replace with `.hexdigest()`
+  |
+3 | # snapshot: hashlib-digest-hex
+  - f"{ (sha256().digest()  # keep this
+  - ).hex() }"
+4 + f"{ (sha256().hexdigest()  # keep this
+5 + ) }"
+6 |
+  |
+
+error[FURB181]: Use of hashlib's `.digest().hex()`
+ --> src/mdtest_snippet.py:8:1
+  |
+8 | ((sha256()).digest)().hex()
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `.hexdigest()`
+  |
+7 | # snapshot: hashlib-digest-hex
+  - ((sha256()).digest)().hex()
+8 + ((sha256()).hexdigest)()
+9 |
+  |
+
+error[FURB181]: Use of hashlib's `.digest().hex()`
+  --> src/mdtest_snippet.py:11:1
+   |
+11 | (sha256().digest().hex)()
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `.hexdigest()`
+   |
+10 | # snapshot: hashlib-digest-hex
+   - (sha256().digest().hex)()
+11 + (sha256().hexdigest())
+   |
+```
+
+## Line continuations
+
+A line continuation before the argument list is removed with the call.
+
+```py
+from hashlib import sha256
+
+# snapshot: hashlib-digest-hex
+sha256().digest().hex \
+()
+```
+
+```snapshot
+error[FURB181]: Use of hashlib's `.digest().hex()`
+ --> src/mdtest_snippet.py:4:1
+  |
+4 | / sha256().digest().hex \
+5 | | ()
+  | |__^
+help: Replace with `.hexdigest()`
+  |
+3 | # snapshot: hashlib-digest-hex
+  - sha256().digest().hex \
+  - ()
+4 + sha256().hexdigest()
+  |
+```
+
+## Deleted comments
+
+Comments removed with the attribute or its argument list make the fix unsafe.
+
+```py
+from hashlib import sha256
+
+digest = (
+    # snapshot: hashlib-digest-hex
+    sha256().digest()  # comment
+    .hex()
+)
+
+# snapshot: hashlib-digest-hex
+(sha256().digest().hex)(  # comment
+)
+```
+
+```snapshot
+error[FURB181]: Use of hashlib's `.digest().hex()`
+ --> src/mdtest_snippet.py:5:5
+  |
+5 | /     sha256().digest()  # comment
+6 | |     .hex()
+  | |__________^
+help: Replace with `.hexdigest()`
+  |
+4 |     # snapshot: hashlib-digest-hex
+  -     sha256().digest()  # comment
+  -     .hex()
+5 +     sha256().hexdigest()
+6 | )
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[FURB181]: Use of hashlib's `.digest().hex()`
+  --> src/mdtest_snippet.py:10:1
+   |
+10 | / (sha256().digest().hex)(  # comment
+11 | | )
+   | |_^
+help: Replace with `.hexdigest()`
+   |
+9  | # snapshot: hashlib-digest-hex
+   - (sha256().digest().hex)(  # comment
+   - )
+10 + (sha256().hexdigest())
    |
 note: This is an unsafe fix and may change runtime behavior
+```
+
+## String annotations
+
+The fix is unsafe if removing `.hex()` deletes a comment.
+
+```py
+from hashlib import sha256
+from typing import Annotated
+
+# snapshot: hashlib-digest-hex
+digest: """Annotated[str, sha256().digest().hex(
+    # comment
+)]"""
+```
+
+```snapshot
+error[FURB181]: Use of hashlib's `.digest().hex()`
+ --> src/mdtest_snippet.py:5:27
+  |
+5 |   digest: """Annotated[str, sha256().digest().hex(
+  |  ___________________________^
+6 | |     # comment
+7 | | )]"""
+  | |_^
+help: Replace with `.hexdigest()`
+  |
+4 | # snapshot: hashlib-digest-hex
+  - digest: """Annotated[str, sha256().digest().hex(
+  -     # comment
+  - )]"""
+5 + digest: """Annotated[str, sha256().hexdigest()]"""
+6 | # snapshot: hashlib-digest-hex
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+Escapes can make source offsets unreliable, so Ruff reports the diagnostic without a fix.
+
+```py
+# snapshot: hashlib-digest-hex
+escaped: "Annotated[str, sha256(b\"hello\").digest().hex()]"
+```
+
+```snapshot
+error[FURB181]: Use of hashlib's `.digest().hex()`
+ --> src/mdtest_snippet.py:9:10
+  |
+9 | escaped: "Annotated[str, sha256(b\"hello\").digest().hex()]"
+  |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `.hexdigest()`
+```
+
+Implicit concatenation can also change source offsets.
+
+```py
+# snapshot: hashlib-digest-hex
+joined: "Annotated[str, sha256().dig" "est().hex()]"
+```
+
+```snapshot
+error[FURB181]: Use of hashlib's `.digest().hex()`
+  --> src/mdtest_snippet.py:11:9
+   |
+11 | joined: "Annotated[str, sha256().dig" "est().hex()]"
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `.hexdigest()`
+```
+
+The fix uses the annotation's tokens even when visiting a deferred lambda body.
+
+```py
+# snapshot: hashlib-digest-hex
+callback: "Annotated[str, lambda: (sha256().digest()).hex()]"
+```
+
+```snapshot
+error[FURB181]: Use of hashlib's `.digest().hex()`
+  --> src/mdtest_snippet.py:13:35
+   |
+13 | callback: "Annotated[str, lambda: (sha256().digest()).hex()]"
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `.hexdigest()`
+   |
+12 | # snapshot: hashlib-digest-hex
+   - callback: "Annotated[str, lambda: (sha256().digest()).hex()]"
+13 + callback: "Annotated[str, lambda: (sha256().hexdigest())]"
+14 | # snapshot: hashlib-digest-hex
+   |
+```
+
+A lambda in an implicitly concatenated annotation still gets no fix.
+
+```py
+# snapshot: hashlib-digest-hex
+other: "Annotated[str, lambda: sha256().dig" "est().hex()]"
+```
+
+```snapshot
+error[FURB181]: Use of hashlib's `.digest().hex()`
+  --> src/mdtest_snippet.py:15:8
+   |
+15 | other: "Annotated[str, lambda: sha256().dig" "est().hex()]"
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `.hexdigest()`
 ```

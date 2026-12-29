@@ -1,6 +1,7 @@
 use ruff_diagnostics::Applicability;
 use ruff_macros::{ViolationMetadata, derive_message_formats};
-use ruff_python_ast::{Expr, ExprAttribute, ExprCall};
+use ruff_python_ast::token::parenthesized_range;
+use ruff_python_ast::{Expr, ExprCall};
 use ruff_python_semantic::Modules;
 use ruff_text_size::{Ranged, TextRange};
 
@@ -30,8 +31,13 @@ use crate::{Edit, Fix, FixAvailability, Violation};
 /// hashed = sha512(b"some data").hexdigest()
 /// ```
 ///
+/// ## Fix availability
+/// The fix is available only when `.digest()` takes no arguments.
+/// Ruff omits the fix in string annotations with escapes or implicit concatenation
+/// because source offsets may be unreliable.
+///
 /// ## Fix safety
-/// This rule's fix is marked as safe, unless the expression contains comments.
+/// The fix is unsafe if removing `.hex()` would delete a comment.
 ///
 /// ## References
 /// - [Python documentation: `hashlib`](https://docs.python.org/3/library/hashlib.html)
@@ -62,30 +68,30 @@ pub(crate) fn hashlib_digest_hex(checker: &Checker, call: &ExprCall) {
         return;
     }
 
-    let Expr::Attribute(ExprAttribute { attr, value, .. }) = call.func.as_ref() else {
+    let Expr::Attribute(hex) = call.func.as_ref() else {
         return;
     };
 
-    if attr.as_str() != "hex" {
+    if hex.attr.as_str() != "hex" {
         return;
     }
 
     let Expr::Call(ExprCall {
         func, arguments, ..
-    }) = value.as_ref()
+    }) = hex.value.as_ref()
     else {
         return;
     };
 
-    let Expr::Attribute(ExprAttribute { attr, value, .. }) = func.as_ref() else {
+    let Expr::Attribute(digest) = func.as_ref() else {
         return;
     };
 
-    if attr.as_str() != "digest" {
+    if digest.attr.as_str() != "digest" {
         return;
     }
 
-    let Expr::Call(ExprCall { func, .. }) = value.as_ref() else {
+    let Expr::Call(ExprCall { func, .. }) = digest.value.as_ref() else {
         return;
     };
 
@@ -116,17 +122,40 @@ pub(crate) fn hashlib_digest_hex(checker: &Checker, call: &ExprCall) {
         })
     {
         let mut diagnostic = checker.report_diagnostic(HashlibDigestHex, call.range());
-        if arguments.is_empty() {
-            let replacement_range = TextRange::new(value.end(), call.func.end());
+        if arguments.is_empty() && !checker.semantic().in_complex_string_type_definition() {
+            let tokens = checker.tokens();
+            let digest_end = parenthesized_range(hex.value.as_ref().into(), hex.into(), tokens)
+                .unwrap_or(hex.value.range())
+                .end();
 
-            let applicability = if checker.comment_ranges().intersects(replacement_range) {
+            // In `(hash.digest().hex)()`, delete the argument list separately to keep the parentheses.
+            let (suffix, hex_arguments_range) = if let Some(group) =
+                parenthesized_range(call.func.as_ref().into(), call.into(), tokens)
+            {
+                (
+                    TextRange::new(digest_end, hex.end()),
+                    Some(TextRange::new(group.end(), call.end())),
+                )
+            } else {
+                (TextRange::new(digest_end, call.end()), None)
+            };
+
+            // File-level comment ranges omit comments inside string annotations.
+            let deletions = std::iter::once(suffix).chain(hex_arguments_range);
+            let applicability = if deletions.clone().any(|range| {
+                tokens
+                    .in_range(range)
+                    .iter()
+                    .any(|token| token.kind().is_comment())
+            }) {
                 Applicability::Unsafe
             } else {
                 Applicability::Safe
             };
 
-            diagnostic.set_fix(Fix::applicable_edit(
-                Edit::range_replacement(".hexdigest".to_string(), replacement_range),
+            diagnostic.set_fix(Fix::applicable_edits(
+                Edit::range_replacement("hexdigest".to_string(), digest.attr.range()),
+                deletions.map(Edit::range_deletion),
                 applicability,
             ));
         }

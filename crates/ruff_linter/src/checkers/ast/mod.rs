@@ -1934,7 +1934,13 @@ impl<'a> Visitor<'a> for Checker<'a> {
                 }
 
                 self.semantic.push_scope(ScopeKind::Lambda(lambda));
-                self.visit.lambdas.push(self.semantic.snapshot());
+                // Complex annotations relocate nodes to the full string literal, so use file tokens there.
+                let annotation = self
+                    .parsed_type_annotation
+                    .filter(|annotation| annotation.kind().is_simple());
+                self.visit
+                    .lambdas
+                    .push((self.semantic.snapshot(), annotation));
                 self.analyze.lambdas.push(self.semantic.snapshot());
             }
             Expr::If(ast::ExprIf {
@@ -3278,8 +3284,9 @@ impl<'a> Checker<'a> {
         let snapshot = self.semantic.snapshot();
         while !self.visit.lambdas.is_empty() {
             let lambdas = std::mem::take(&mut self.visit.lambdas);
-            for snapshot in lambdas {
+            for (snapshot, annotation) in lambdas {
                 self.semantic.restore(snapshot);
+                self.parsed_type_annotation = annotation;
 
                 let Some(Expr::Lambda(ast::ExprLambda {
                     parameters,
@@ -3319,6 +3326,7 @@ impl<'a> Checker<'a> {
                 };
 
                 self.visit_expr(body);
+                self.parsed_type_annotation = None;
 
                 // Pop the DunderClassCell scope if it was added
                 if added_dunder_class_scope {

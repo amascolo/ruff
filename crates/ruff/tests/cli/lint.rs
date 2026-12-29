@@ -46,6 +46,22 @@ fn verbose_logging_with_closed_stderr() -> Result<()> {
 }
 
 #[test]
+fn lambda_in_concatenated_annotation() -> Result<()> {
+    // Concatenation puts the operator's token offsets in the decoded string, making a source edit unreliable.
+    let source = "x: \"lambda: a is 1\" \"\"\n";
+    let test = CliTest::with_file("test.py", source)?;
+    let output = test
+        .check_command()
+        .args(["--isolated", "--select", "F632", "--fix", "test.py"])
+        .output()?;
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(str::from_utf8(&output.stdout)?.contains("F632"));
+    assert_eq!(test.read_file("test.py")?, source);
+    Ok(())
+}
+
+#[test]
 fn top_level_options() -> Result<()> {
     let test = CliTest::new()?;
     test.write_file(

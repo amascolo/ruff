@@ -4,6 +4,7 @@ use ruff_python_ast::ExprGenerator;
 use ruff_python_ast::comparable::ComparableExpr;
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::token::parenthesized_range;
+use ruff_python_ast::visitor::{self, Visitor};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use crate::checkers::ast::Checker;
@@ -92,9 +93,21 @@ pub(crate) fn unnecessary_generator_list(checker: &Checker, call: &ast::ExprCall
         return;
     }
 
+    // `list` cannot consume an async generator. The first iterable runs in the enclosing scope.
+    if requires_async(elt)
+        || generators.iter().enumerate().any(|(index, generator)| {
+            generator.is_async
+                || (index > 0 && requires_async(&generator.iter))
+                || requires_async(&generator.target)
+                || generator.ifs.iter().any(requires_async)
+        })
+    {
+        return;
+    }
+
     // Short-circuit: given `list(x for x in y)`, generate `list(y)` (in lieu of `[x for x in y]`).
     if let [generator] = generators.as_slice() {
-        if generator.ifs.is_empty() && !generator.is_async {
+        if generator.ifs.is_empty() {
             if ComparableExpr::from(elt) == ComparableExpr::from(&generator.target) {
                 let iterator = format!("list({})", checker.locator().slice(generator.iter.range()));
                 let fix = Fix::unsafe_edit(Edit::range_replacement(iterator, call.range()));
@@ -158,4 +171,42 @@ pub(crate) fn unnecessary_generator_list(checker: &Checker, call: &ast::ExprCall
         }
     };
     diagnostic.set_fix(fix);
+}
+
+/// Returns whether evaluating this expression makes the enclosing generator asynchronous.
+fn requires_async(expr: &ast::Expr) -> bool {
+    let mut visitor = AsyncGeneratorVisitor::default();
+    visitor.visit_expr(expr);
+    visitor.is_async
+}
+
+#[derive(Default)]
+struct AsyncGeneratorVisitor {
+    is_async: bool,
+}
+
+impl Visitor<'_> for AsyncGeneratorVisitor {
+    fn visit_expr(&mut self, expr: &ast::Expr) {
+        if self.is_async {
+            return;
+        }
+        match expr {
+            ast::Expr::Await(_) => self.is_async = true,
+            // A nested generator defers everything except its first iterable.
+            ast::Expr::Generator(generator) => {
+                if let Some(first) = generator.generators.first() {
+                    self.visit_expr(&first.iter);
+                }
+            }
+            _ => visitor::walk_expr(self, expr),
+        }
+    }
+
+    fn visit_comprehension(&mut self, comprehension: &ast::Comprehension) {
+        if comprehension.is_async {
+            self.is_async = true;
+        } else {
+            visitor::walk_comprehension(self, comprehension);
+        }
+    }
 }

@@ -296,3 +296,74 @@ help: Rewrite as a list comprehension
   |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Asynchronous generators
+
+An asynchronous generator expression can appear outside an async function, but an asynchronous
+list comprehension cannot.
+
+```py
+list((await x for x in xs))
+list(x for x in xs if await keep(x))
+list(y for x in xs for y in await items(x))
+list(x async for x in xs)
+list([y async for y in x] for x in xs)
+list((y for y in await items(x)) for x in xs)
+```
+
+An inner asynchronous generator does not make the outer generator asynchronous.
+
+```py
+# snapshot: unnecessary-generator-list
+list((await x for x in xs) for xs in groups)
+```
+
+```snapshot
+error[C400]: Unnecessary generator (rewrite as a list comprehension)
+ --> src/mdtest_snippet.py:8:1
+  |
+8 | list((await x for x in xs) for xs in groups)
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Rewrite as a list comprehension
+  |
+7 | # snapshot: unnecessary-generator-list
+  - list((await x for x in xs) for xs in groups)
+8 + [(await x for x in xs) for xs in groups]
+9 | async def collect():
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+The first iterable is evaluated in the enclosing scope, so awaiting it leaves the generator
+synchronous.
+
+```py
+async def collect():
+    # snapshot: unnecessary-generator-list
+    return list(f(x) for x in await items())
+```
+
+```snapshot
+error[C400]: Unnecessary generator (rewrite as a list comprehension)
+  --> src/mdtest_snippet.py:11:12
+   |
+11 |     return list(f(x) for x in await items())
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Rewrite as a list comprehension
+   |
+10 |     # snapshot: unnecessary-generator-list
+   -     return list(f(x) for x in await items())
+11 +     return [f(x) for x in await items()]
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+## Asynchronous generators inside async functions
+
+Even where an asynchronous list comprehension is valid, it would change the behavior of the call.
+`list` raises `TypeError` when passed an asynchronous generator.
+
+```py
+async def collect(xs):
+    return list(await x for x in xs)
+```

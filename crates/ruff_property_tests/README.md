@@ -1,4 +1,23 @@
-# Discovering bugs across rules
+# Ruff property tests
+
+Run the default suite from the repository root. Each property is a Rust test, so Cargo can run
+different rules and settings in parallel. The tests call Ruff in process.
+
+```sh
+cargo test -p ruff_property_tests -- --test-threads=8
+```
+
+The generated tests use 256 cases per property and seed 0 by default. To explore new inputs, vary
+the seed and increase the budget. Use a substring of the test name to select a rule or setting.
+
+```sh
+PROPTEST_RNG_SEED=$(date +%s) PROPTEST_CASES=10000 cargo test -p ruff_property_tests -- com819
+```
+
+A failure prints the seed, case budget and shrunk input. To replay it, run the same test with both
+printed variables set. Turn a minimized counterexample into a regression test alongside the rule.
+
+## Discovering bugs across rules
 
 The [discovery runner](examples/discover/main.rs) gives each rule a separate mutation budget.
 Rayon runs both rules and batches of cases within a rule in parallel. The default uses the
@@ -32,3 +51,32 @@ Each report includes the first example per rule and failure signature, reduced b
 groups of lines that leave the failure reproducible. A baseline finding occurred on an
 unmodified seed. A case number is a zero-based mutation attempt. Confirm a candidate with
 the CLI before turning it into a rule regression test.
+
+## Broader checks
+
+Include the Python fixture corpus and the combinations of documented plugin settings with empty
+plugin tables. These checks are independent of the random seed.
+
+```sh
+cargo test -p ruff_property_tests -- --include-ignored --skip known_issues --test-threads=8
+```
+
+The `known_issues` tests check intended behavior in cases where Ruff has known bugs. Run them
+separately to reproduce those bugs. When a fix lands, move the affected cases into the default
+suite and remove any corresponding exclusion.
+
+```sh
+cargo test -p ruff_property_tests -- --ignored known_issues
+```
+
+## Adding a property
+
+Generate valid inputs from small, shrinkable parts. Derive the expected diagnostic and fixed
+source from those parts. Include inputs where the rule should stay silent.
+
+- [Comma tests](tests/properties/commas.rs) vary the receiver, arguments, layout and trailing comma.
+- [Quote tests](tests/properties/quotes.rs) resolve TOML settings and exercise escapes and string prefixes.
+- [Settings tests](tests/properties/settings.rs) discover plugin tables and examples from Ruff's options metadata.
+
+Use `check_fix` and the [fixture corpus](tests/properties/corpus.rs) only for rules whose fixes
+preserve the structural AST. Many safe fixes deliberately change the AST and need a different property.

@@ -38,9 +38,8 @@ use crate::{AlwaysFixableViolation, Applicability, Edit, Fix};
 /// `delattr(obj, "ſ")` to `del obj.ſ` would be interpreted as `del obj.s`
 /// at runtime, changing behavior.
 ///
-/// Additionally, the fix is marked as unsafe if the expression contains
-/// comments, as the replacement may remove comments attached to the original
-/// `delattr` call.
+/// The fix is also unsafe if the `delattr` call or its enclosing parentheses
+/// contain comments, as the replacement may remove them.
 ///
 /// ## References
 /// - [Python documentation: `delattr`](https://docs.python.org/3/library/functions.html#delattr)
@@ -86,30 +85,25 @@ pub(crate) fn delattr_with_constant(checker: &Checker, expr: &Expr, func: &Expr,
         return;
     }
 
-    let has_comments = checker.comment_ranges().intersects(expr.range());
-    let applicability = if attr_name.nfkc().collect::<String>() != attr_name || has_comments {
-        Applicability::Unsafe
-    } else {
-        Applicability::Safe
-    };
-
     // We can only replace a `delattr` call (which is an `Expr`) with a `del`
     // statement (which is a `Stmt`) if the `Expr` is already being used as a
     // `Stmt` (i.e., it's directly within an `Stmt::Expr`).
-    if let Stmt::Expr(ast::StmtExpr {
-        value: child,
-        range: _,
-        node_index: _,
-    }) = checker.semantic().current_statement()
+    if let Stmt::Expr(stmt) = checker.semantic().current_statement()
+        && expr == stmt.value.as_ref()
     {
-        if expr == child.as_ref() {
-            let mut diagnostic = checker.report_diagnostic(DelattrWithConstant, expr.range());
-            let edit = Edit::range_replacement(
-                generate_del_statement(obj, attr_name, checker.generator()),
-                expr.range(),
-            );
-            diagnostic.set_fix(Fix::applicable_edit(edit, applicability));
-        }
+        // Replace the whole statement because parentheses around `del` are invalid.
+        let has_comments = checker.comment_ranges().intersects(stmt.range());
+        let applicability = if attr_name.nfkc().collect::<String>() != attr_name || has_comments {
+            Applicability::Unsafe
+        } else {
+            Applicability::Safe
+        };
+        let mut diagnostic = checker.report_diagnostic(DelattrWithConstant, expr.range());
+        let edit = Edit::range_replacement(
+            generate_del_statement(obj, attr_name, checker.generator()),
+            stmt.range(),
+        );
+        diagnostic.set_fix(Fix::applicable_edit(edit, applicability));
     }
 }
 

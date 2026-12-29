@@ -68,6 +68,52 @@ help: Replace `delattr` with `del` statement
    |
 ```
 
+## Parenthesized calls
+
+The fix removes parentheses around the call because a `del` statement cannot be parenthesized.
+Removing a comment inside those parentheses makes the fix unsafe.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: delattr-with-constant
+((delattr(obj, "foo")))
+
+(  # Clear the cache.
+    delattr(obj, "cache"))  # snapshot: delattr-with-constant
+```
+
+<!-- fmt:on -->
+
+```snapshot
+error[B043]: Do not call `delattr` with a constant attribute value. It is not any safer than normal property deletion.
+ --> src/mdtest_snippet.py:2:3
+  |
+2 | ((delattr(obj, "foo")))
+  |   ^^^^^^^^^^^^^^^^^^^
+help: Replace `delattr` with `del` statement
+  |
+1 | # snapshot: delattr-with-constant
+  - ((delattr(obj, "foo")))
+2 + del obj.foo
+3 |
+  |
+
+error[B043]: Do not call `delattr` with a constant attribute value. It is not any safer than normal property deletion.
+ --> src/mdtest_snippet.py:5:5
+  |
+5 |     delattr(obj, "cache"))  # snapshot: delattr-with-constant
+  |     ^^^^^^^^^^^^^^^^^^^^^
+help: Replace `delattr` with `del` statement
+  |
+3 |
+  - (  # Clear the cache.
+  -     delattr(obj, "cache"))  # snapshot: delattr-with-constant
+4 + del obj.cache  # snapshot: delattr-with-constant
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
 ## Accepted calls
 
 Dynamic names, invalid identifiers, private names subject to name mangling, and calls whose result is used are accepted.

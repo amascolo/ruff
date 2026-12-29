@@ -864,11 +864,8 @@ impl SemanticSyntaxChecker {
 
     /// Check `stmt` for semantic syntax errors and update the checker's internal state.
     ///
-    /// Note that this method should only be called when traversing `stmt` *and* its children. For
-    /// example, if traversal of function bodies needs to be deferred, avoid calling `visit_stmt` on
-    /// the function itself until the deferred body is visited too. Failing to defer `visit_stmt` in
-    /// this case will break any internal state that depends on function scopes, such as `async`
-    /// context detection.
+    /// Visit module statements in source order to track the module docstring and future imports.
+    /// Callers may defer function bodies if `ctx` reflects the function scope when visiting them.
     pub fn visit_stmt<Ctx: SemanticSyntaxContext>(&mut self, stmt: &ast::Stmt, ctx: &Ctx) {
         // check for errors
         self.check_stmt(stmt, ctx);

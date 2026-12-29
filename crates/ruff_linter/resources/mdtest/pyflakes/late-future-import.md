@@ -44,6 +44,33 @@ A second string expression is not the module docstring, so a future import after
 from __future__ import absolute_import
 ```
 
+## Function definition before a future import
+
+A function definition ends the future import section even though Ruff visits its body later.
+
+```py
+def f(): ...
+
+# error: [late-future-import]
+from __future__ import annotations
+```
+
+## Async function definition between future imports
+
+Only the import after the async function is too late.
+
+```py
+"""Module docstring."""
+
+from __future__ import division
+
+async def f():
+    """Function docstring."""
+
+# error: [late-future-import]
+from __future__ import annotations
+```
+
 ## Module docstring with Pyflakes enabled
 
 ```toml

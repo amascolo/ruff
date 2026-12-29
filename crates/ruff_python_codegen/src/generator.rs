@@ -7,8 +7,8 @@ use ruff_python_ast::str::Quote;
 use ruff_python_ast::{
     self as ast, Alias, AnyStringFlags, ArgOrKeyword, BoolOp, BytesLiteralFlags, CmpOp,
     Comprehension, ConversionFlag, DebugText, ExceptHandler, Expr, Identifier, MatchCase, Operator,
-    Parameter, Parameters, Pattern, PatternOrKeyword, Singleton, Stmt, StringFlags, Suite,
-    TypeParam, TypeParamKind, TypeParams, WithItem,
+    Parameter, Parameters, Pattern, PatternOrKeyword, PythonVersion, Singleton, Stmt, StringFlags,
+    Suite, TypeParam, TypeParamKind, TypeParams, WithItem,
 };
 use ruff_python_literal::escape::{AsciiEscape, Escape, UnicodeEscape};
 use ruff_source_file::LineEnding;
@@ -93,6 +93,7 @@ pub struct Generator<'a> {
     line_ending: LineEnding,
     /// Unparsed code style. See [`Mode`] for more info.
     mode: Mode,
+    target_version: PythonVersion,
     buffer: String,
     indent_depth: usize,
     num_newlines: usize,
@@ -101,15 +102,7 @@ pub struct Generator<'a> {
 
 impl<'a> From<&'a Stylist<'a>> for Generator<'a> {
     fn from(stylist: &'a Stylist<'a>) -> Self {
-        Self {
-            indent: stylist.indentation(),
-            line_ending: stylist.line_ending(),
-            mode: Mode::default(),
-            buffer: String::new(),
-            indent_depth: 0,
-            num_newlines: 0,
-            initial: true,
-        }
+        Self::new(stylist.indentation(), stylist.line_ending())
     }
 }
 
@@ -120,6 +113,7 @@ impl<'a> Generator<'a> {
             indent,
             line_ending,
             mode: Mode::Default,
+            target_version: PythonVersion::latest(),
             // Internal state.
             buffer: String::new(),
             indent_depth: 0,
@@ -132,6 +126,13 @@ impl<'a> Generator<'a> {
     #[must_use]
     pub fn with_mode(mut self, mode: Mode) -> Self {
         self.mode = mode;
+        self
+    }
+
+    /// Sets the Python version to target when generating code.
+    #[must_use]
+    pub fn with_target_version(mut self, target_version: PythonVersion) -> Self {
+        self.target_version = target_version;
         self
     }
 
@@ -1304,7 +1305,16 @@ impl<'a> Generator<'a> {
             Expr::Subscript(ast::ExprSubscript { value, slice, .. }) => {
                 self.unparse_expr(value, precedence::MAX);
                 self.p("[");
-                self.unparse_expr(slice, precedence::SUBSCRIPT);
+                // Before Python 3.11, unpacking in a subscript requires an explicit tuple.
+                if self.target_version < PythonVersion::PY311
+                    && let Expr::Tuple(tuple) = &**slice
+                    && tuple.iter().any(Expr::is_starred_expr)
+                    && !tuple.iter().any(Expr::is_slice_expr)
+                {
+                    self.unparse_expr(slice, precedence::COMMA);
+                } else {
+                    self.unparse_expr(slice, precedence::SUBSCRIPT);
+                }
                 self.p("]");
             }
             Expr::Starred(ast::ExprStarred { value, .. }) => {
@@ -1473,7 +1483,8 @@ impl<'a> Generator<'a> {
         spec: Option<&ast::InterpolatedStringFormatSpec>,
         flags: AnyStringFlags,
     ) {
-        let mut generator = Generator::new(self.indent, self.line_ending);
+        let mut generator =
+            Generator::new(self.indent, self.line_ending).with_target_version(self.target_version);
         generator.unparse_expr(val, precedence::FORMATTED_VALUE);
         let brace = if generator.buffer.starts_with('{') {
             // put a space to avoid escaping the bracket
@@ -1604,8 +1615,8 @@ impl<'a> Generator<'a> {
 
 #[cfg(test)]
 mod tests {
-    use ruff_python_ast::{Mod, ModModule};
-    use ruff_python_parser::{self, Mode, ParseOptions, parse_module};
+    use ruff_python_ast::{Mod, ModModule, PythonVersion};
+    use ruff_python_parser::{self, Mode, ParseOptions, parse_expression, parse_module};
     use ruff_source_file::LineEnding;
 
     use crate::stylist::Indentation;
@@ -1619,6 +1630,22 @@ mod tests {
         let mut generator = Generator::new(&indentation, line_ending);
         generator.unparse_suite(module.suite());
         generator.generate()
+    }
+
+    #[test_case::test_case(PythonVersion::PY310, "f'{d[(*keys, 1)]}'", "f'{d[(*keys, 1)]}'"; "py310")]
+    #[test_case::test_case(PythonVersion::PY311, "f'{d[(*keys, 1)]}'", "f'{d[*keys, 1]}'"; "py311")]
+    #[test_case::test_case(PythonVersion::PY310, "d[*keys, :]", "d[*keys, :]"; "slice cannot be parenthesized")]
+    fn starred_subscript(
+        target_version: PythonVersion,
+        input: &str,
+        expected: &str,
+    ) -> Result<(), ruff_python_parser::ParseError> {
+        let expression = parse_expression(input)?;
+        let output = Generator::new(&Indentation::default(), LineEnding::Lf)
+            .with_target_version(target_version)
+            .expr(expression.expr());
+        assert_eq!(output, expected);
+        Ok(())
     }
 
     #[test]

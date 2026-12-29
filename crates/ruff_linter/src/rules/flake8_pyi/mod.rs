@@ -94,6 +94,28 @@ mod tests {
         Ok(())
     }
 
+    #[test_case(PythonVersion::PY310, r#"(*modes, "w", "w")"#, r#"(*modes, "w")"#; "py310")]
+    #[test_case(PythonVersion::PY311, r#"(*modes, "w", "w")"#, r#"*modes, "w""#; "py311")]
+    #[test_case(PythonVersion::PY310, "(*modes, *modes)", "(*modes,)"; "single starred member py310")]
+    #[test_case(PythonVersion::PY311, "(*modes, *modes)", "*modes,"; "single starred member py311")]
+    fn duplicate_literal_member_with_unpacking(
+        target_version: PythonVersion,
+        input: &str,
+        expected: &str,
+    ) {
+        let source = SourceKind::Python {
+            code: format!("from typing import Literal\nMode = Literal[{input}]\n"),
+            is_stub: false,
+        };
+        let settings = settings::LinterSettings::for_rule(Rule::DuplicateLiteralMember)
+            .with_target_version(target_version);
+        let (_, fixed) = test_contents(&source, Path::new("test.py"), &settings);
+        assert_eq!(
+            fixed.source_code(),
+            format!("from typing import Literal\nMode = Literal[{expected}]\n")
+        );
+    }
+
     #[test]
     fn pyi016_multiline_debug_fstring_mixed_newlines() {
         let path = Path::new("<filename>.pyi");

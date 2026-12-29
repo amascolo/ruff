@@ -5,7 +5,7 @@ use ruff_python_ast::{
     Number, Operator, PythonVersion, UnaryOp,
 };
 use ruff_python_semantic::SemanticModel;
-use ruff_text_size::{Ranged, TextRange};
+use ruff_text_size::Ranged;
 
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
@@ -117,9 +117,10 @@ pub(crate) fn fromisoformat_replace_z(checker: &Checker, call: &ExprCall) {
     )
     .unwrap_or(replace_time_zone.date.range());
 
-    let range_to_remove = TextRange::new(value_full_range.end(), argument.end());
-
-    let fix = Fix::unsafe_edit(Edit::range_deletion(range_to_remove));
+    let fix = Fix::unsafe_edit(Edit::range_replacement(
+        checker.locator().slice(value_full_range).to_string(),
+        argument.range(),
+    ));
 
     checker
         .report_diagnostic(FromisoformatReplaceZ, argument.range())

@@ -336,3 +336,85 @@ note: This is an unsafe fix and may change runtime behavior
 ```
 
 <!-- fmt:on -->
+
+## Parenthesized operations
+
+The fix removes parentheses around the slice, method, or call and keeps those around the date.
+
+<!-- fmt:off -->
+
+```py
+from datetime import datetime
+
+# snapshot: fromisoformat-replace-z
+datetime.fromisoformat((date[:-1]) + "-00")
+# snapshot: fromisoformat-replace-z
+datetime.fromisoformat(((date).replace)("Z", "+00:00"))
+# snapshot: fromisoformat-replace-z
+datetime.fromisoformat((date.rstrip("Z")) + "+00")
+# snapshot: fromisoformat-replace-z
+datetime.fromisoformat((date.rstrip  # Strip the suffix
+)("Z") + "+0000")
+```
+
+```snapshot
+error[FURB162]: Unnecessary timezone replacement with zero offset
+ --> src/mdtest_snippet.py:4:24
+  |
+4 | datetime.fromisoformat((date[:-1]) + "-00")
+  |                        ^^^^^^^^^^^^^^^^^^^
+help: Remove `.replace()` call
+  |
+3 | # snapshot: fromisoformat-replace-z
+  - datetime.fromisoformat((date[:-1]) + "-00")
+4 + datetime.fromisoformat(date)
+5 | # snapshot: fromisoformat-replace-z
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[FURB162]: Unnecessary timezone replacement with zero offset
+ --> src/mdtest_snippet.py:6:24
+  |
+6 | datetime.fromisoformat(((date).replace)("Z", "+00:00"))
+  |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `.replace()` call
+  |
+5 | # snapshot: fromisoformat-replace-z
+  - datetime.fromisoformat(((date).replace)("Z", "+00:00"))
+6 + datetime.fromisoformat((date))
+7 | # snapshot: fromisoformat-replace-z
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[FURB162]: Unnecessary timezone replacement with zero offset
+ --> src/mdtest_snippet.py:8:24
+  |
+8 | datetime.fromisoformat((date.rstrip("Z")) + "+00")
+  |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `.replace()` call
+  |
+7 | # snapshot: fromisoformat-replace-z
+  - datetime.fromisoformat((date.rstrip("Z")) + "+00")
+8 + datetime.fromisoformat(date)
+9 | # snapshot: fromisoformat-replace-z
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[FURB162]: Unnecessary timezone replacement with zero offset
+  --> src/mdtest_snippet.py:10:24
+   |
+10 |   datetime.fromisoformat((date.rstrip  # Strip the suffix
+   |  ________________________^
+11 | | )("Z") + "+0000")
+   | |________________^
+help: Remove `.replace()` call
+   |
+9  | # snapshot: fromisoformat-replace-z
+   - datetime.fromisoformat((date.rstrip  # Strip the suffix
+   - )("Z") + "+0000")
+10 + datetime.fromisoformat(date)
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

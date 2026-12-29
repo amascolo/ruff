@@ -1621,6 +1621,30 @@ help: Replace with format specifiers
 note: This is an unsafe fix and may change runtime behavior
 ```
 
+## Parenthesized dictionary values
+
+Assignment expressions need parentheses in both keyword arguments and unpacked mappings.
+
+```py
+# snapshot: printf-string-formatting
+"%(greeting)s, %(name)s" % {"name": (x := "world"), **(d := {"greeting": "Hello"})}
+```
+
+```snapshot
+error[UP031]: Use format specifiers instead of percent format
+ --> src/mdtest_snippet.py:2:1
+  |
+2 | "%(greeting)s, %(name)s" % {"name": (x := "world"), **(d := {"greeting": "Hello"})}
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with format specifiers
+  |
+1 | # snapshot: printf-string-formatting
+  - "%(greeting)s, %(name)s" % {"name": (x := "world"), **(d := {"greeting": "Hello"})}
+2 + "{greeting}, {name}".format(name=(x := "world"), **(d := {"greeting": "Hello"}))
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
 ## Unsupported percent operations
 
 The rule leaves byte-string formatting, incomplete percent fields, arithmetic modulo, and a

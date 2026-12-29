@@ -5,7 +5,6 @@ use std::str::FromStr;
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::token::parenthesized_range;
 use ruff_python_ast::{self as ast, AnyStringFlags, Expr, StringFlags, whitespace::indentation};
-use ruff_python_codegen::Stylist;
 use ruff_python_literal::cformat::{
     CConversionFlags, CFormatPart, CFormatPrecision, CFormatQuantity, CFormatString,
 };
@@ -230,19 +229,19 @@ fn clean_params_tuple<'a>(right: &Expr, locator: &Locator<'a>) -> Cow<'a, str> {
 
 /// Converts a dictionary to a function call while preserving as much styling as
 /// possible.
-fn clean_params_dictionary(right: &Expr, locator: &Locator, stylist: &Stylist) -> Option<String> {
+fn clean_params_dictionary(checker: &Checker, right: &Expr) -> Option<String> {
+    let locator = checker.locator();
+    let stylist = checker.stylist();
     let is_multi_line = locator.contains_line_break(right.range());
     let mut contents = String::new();
-    if let Expr::Dict(ast::ExprDict {
-        items,
-        range: _,
-        node_index: _,
-    }) = &right
-    {
+    if let Expr::Dict(dict) = right {
         let mut arguments: Vec<String> = vec![];
         let mut seen: Vec<&str> = vec![];
         let mut indent = None;
-        for ast::DictItem { key, value } in items {
+        for ast::DictItem { key, value } in &dict.items {
+            let range = parenthesized_range(value.into(), dict.into(), checker.tokens())
+                .unwrap_or_else(|| value.range());
+            let value_string = locator.slice(range);
             if let Some(key) = key {
                 if let Expr::StringLiteral(ast::ExprStringLiteral {
                     value: key_string, ..
@@ -263,14 +262,12 @@ fn clean_params_dictionary(right: &Expr, locator: &Locator, stylist: &Stylist) -
                         }
                     }
 
-                    let value_string = locator.slice(value);
                     arguments.push(format!("{key_string}={value_string}"));
                 } else {
                     // If there are any non-string keys, abort.
                     return None;
                 }
             } else {
-                let value_string = locator.slice(value);
                 arguments.push(format!("**{value_string}"));
             }
         }
@@ -450,9 +447,7 @@ pub(crate) fn printf_string_formatting(
         }
         Expr::Tuple(_) => clean_params_tuple(right, checker.locator()),
         Expr::Dict(_) => {
-            let Some(params_string) =
-                clean_params_dictionary(right, checker.locator(), checker.stylist())
-            else {
+            let Some(params_string) = clean_params_dictionary(checker, right) else {
                 checker.report_diagnostic(PrintfStringFormatting, string_expr.range());
                 return;
             };

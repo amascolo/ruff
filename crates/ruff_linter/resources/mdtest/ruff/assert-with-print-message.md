@@ -447,3 +447,236 @@ note: This is an unsafe fix and may change runtime behavior
 ```
 
 <!-- fmt:on -->
+
+## Quoted expressions before Python 3.12
+
+The f-string delimiter must be distinct from the quotes in every replacement field, including
+those in the separator.
+
+```toml
+target-version = "py37"
+lint.select = ["RUF030"]
+```
+
+<!-- fmt:off -->
+
+```py
+# snapshot: assert-with-print-message
+assert False, print(not "This is a message")
+
+# snapshot: assert-with-print-message
+assert False, print(data["name"], value, sep=options['sep'])
+```
+
+```snapshot
+error[RUF030]: `print()` call in `assert` statement is likely unintentional
+ --> src/mdtest_snippet.py:2:15
+  |
+2 | assert False, print(not "This is a message")
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `print`
+  |
+1 | # snapshot: assert-with-print-message
+  - assert False, print(not "This is a message")
+2 + assert False, f'{not "This is a message"}'
+3 |
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[RUF030]: `print()` call in `assert` statement is likely unintentional
+ --> src/mdtest_snippet.py:5:15
+  |
+5 | assert False, print(data["name"], value, sep=options['sep'])
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `print`
+  |
+4 | # snapshot: assert-with-print-message
+  - assert False, print(data["name"], value, sep=options['sep'])
+5 + assert False, f"""{data["name"]}{options['sep']}{value}"""
+6 | # snapshot: assert-with-print-message
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->
+
+Nested format fields also constrain the delimiter.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: assert-with-print-message
+assert False, print("Result", f'{value:{settings["width"]}}')
+```
+
+```snapshot
+error[RUF030]: `print()` call in `assert` statement is likely unintentional
+ --> src/mdtest_snippet.py:7:15
+  |
+7 | assert False, print("Result", f'{value:{settings["width"]}}')
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `print`
+  |
+6 | # snapshot: assert-with-print-message
+  - assert False, print("Result", f'{value:{settings["width"]}}')
+7 + assert False, f'Result {value:{settings["width"]}}'
+8 | # snapshot: assert-with-print-message
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->
+
+When a literal contains both quote styles, Ruff escapes the enclosing quote.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: assert-with-print-message
+assert False, print("""Can't find "name" in""", data)
+```
+
+```snapshot
+error[RUF030]: `print()` call in `assert` statement is likely unintentional
+ --> src/mdtest_snippet.py:9:15
+  |
+9 | assert False, print("""Can't find "name" in""", data)
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `print`
+   |
+8  | # snapshot: assert-with-print-message
+   - assert False, print("""Can't find "name" in""", data)
+9  + assert False, f"Can't find \"name\" in {data}"
+10 | # snapshot: assert-with-print-message
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->
+
+Changing the delimiter cannot make a backslash valid inside a replacement field.
+
+```py
+# snapshot: assert-with-print-message
+assert False, print("\n".join(lines))
+```
+
+```snapshot
+error[RUF030]: `print()` call in `assert` statement is likely unintentional
+  --> src/mdtest_snippet.py:11:15
+   |
+11 | assert False, print("\n".join(lines))
+   |               ^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `print`
+```
+
+## Multiline debug expressions
+
+Before Python 3.12, a line break in the debug text requires triple quotes.
+
+```toml
+target-version = "py311"
+lint.select = ["RUF030"]
+```
+
+<!-- fmt:off -->
+
+```py
+# snapshot: assert-with-print-message
+assert False, print(f"""{
+x=}""")
+```
+
+```snapshot
+error[RUF030]: `print()` call in `assert` statement is likely unintentional
+ --> src/mdtest_snippet.py:2:15
+  |
+2 |   assert False, print(f"""{
+  |  _______________^
+3 | | x=}""")
+  | |_______^
+help: Remove `print`
+  |
+1 | # snapshot: assert-with-print-message
+  - assert False, print(f"""{
+  - x=}""")
+2 + assert False, f"""{
+3 + x=}"""
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->
+
+## Quote reuse on Python 3.12 and later
+
+```toml
+target-version = "py312"
+lint.select = ["RUF030"]
+```
+
+```py
+# snapshot: assert-with-print-message
+assert False, print(not "This is a message")
+```
+
+```snapshot
+error[RUF030]: `print()` call in `assert` statement is likely unintentional
+ --> src/mdtest_snippet.py:2:15
+  |
+2 | assert False, print(not "This is a message")
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `print`
+  |
+1 | # snapshot: assert-with-print-message
+  - assert False, print(not "This is a message")
+2 + assert False, f"{not "This is a message"}"
+3 | # snapshot: assert-with-print-message
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+Literal text still needs a compatible delimiter.
+
+```py
+# snapshot: assert-with-print-message
+assert False, print('say "hi"', name)
+```
+
+```snapshot
+error[RUF030]: `print()` call in `assert` statement is likely unintentional
+ --> src/mdtest_snippet.py:4:15
+  |
+4 | assert False, print('say "hi"', name)
+  |               ^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `print`
+  |
+3 | # snapshot: assert-with-print-message
+  - assert False, print('say "hi"', name)
+4 + assert False, f'say "hi" {name}'
+5 | # snapshot: assert-with-print-message
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+The last literal quote must not merge with the closing triple quotes.
+
+```py
+# snapshot: assert-with-print-message
+assert False, print("It's time for", name, 'to say "hi"')
+```
+
+```snapshot
+error[RUF030]: `print()` call in `assert` statement is likely unintentional
+ --> src/mdtest_snippet.py:6:15
+  |
+6 | assert False, print("It's time for", name, 'to say "hi"')
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `print`
+  |
+5 | # snapshot: assert-with-print-message
+  - assert False, print("It's time for", name, 'to say "hi"')
+6 + assert False, f'''It's time for {name} to say "hi"'''
+  |
+note: This is an unsafe fix and may change runtime behavior
+```

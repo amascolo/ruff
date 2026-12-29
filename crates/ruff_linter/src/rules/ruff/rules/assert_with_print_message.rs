@@ -5,7 +5,7 @@ use ruff_macros::{ViolationMetadata, derive_message_formats};
 
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
-use crate::{AlwaysFixableViolation, Edit, Fix};
+use crate::{Edit, Fix, FixAvailability, Violation};
 
 /// ## What it does
 /// Checks for uses of `assert expression, print(message)`.
@@ -31,6 +31,11 @@ use crate::{AlwaysFixableViolation, Edit, Fix};
 /// assert False, "This is a message"
 /// ```
 ///
+/// ## Fix availability
+/// Ruff omits the fix if it can't construct an f-string for the target
+/// Python version. For example, before Python 3.12, replacement fields
+/// can't contain backslashes or reuse the enclosing delimiter.
+///
 /// ## Fix safety
 /// This rule's fix is marked as unsafe, as changing the second expression
 /// will result in a different `AssertionError` message being raised, as well as
@@ -42,14 +47,16 @@ use crate::{AlwaysFixableViolation, Edit, Fix};
 #[violation_metadata(stable_since = "0.8.0", category = Category::Correctness)]
 pub(crate) struct AssertWithPrintMessage;
 
-impl AlwaysFixableViolation for AssertWithPrintMessage {
+impl Violation for AssertWithPrintMessage {
+    const FIX_AVAILABILITY: FixAvailability = FixAvailability::Sometimes;
+
     #[derive_message_formats]
     fn message(&self) -> String {
         "`print()` call in `assert` statement is likely unintentional".to_string()
     }
 
-    fn fix_title(&self) -> String {
-        "Remove `print`".to_owned()
+    fn fix_title(&self) -> Option<String> {
+        Some("Remove `print`".to_owned())
     }
 }
 
@@ -65,10 +72,14 @@ pub(crate) fn assert_with_print_message(checker: &Checker, stmt: &ast::StmtAsser
         if semantic.match_builtin_expr(&call.func, "print") {
             // This is the confirmed rule condition
             let mut diagnostic = checker.report_diagnostic(AssertWithPrintMessage, call.range());
+            let msg = print_arguments::to_expr(&call.arguments, checker);
+            if msg.is_none() && !call.arguments.args.is_empty() {
+                return;
+            }
             diagnostic.set_fix(Fix::unsafe_edit(Edit::range_replacement(
                 checker.generator().stmt(&Stmt::Assert(ast::StmtAssert {
                     test: stmt.test.clone(),
-                    msg: print_arguments::to_expr(&call.arguments, checker).map(Box::new),
+                    msg: msg.map(Box::new),
                     range: TextRange::default(),
                     node_index: ruff_python_ast::AtomicNodeIndex::NONE,
                 })),
@@ -87,13 +98,14 @@ pub(crate) fn assert_with_print_message(checker: &Checker, stmt: &ast::StmtAsser
 /// Three cases are handled:
 /// - if there are no arguments, return `None` so that `diagnostic` can remove `msg` from `assert`;
 /// - if all of `print` arguments including `sep` are string literals, return a `Expr::StringLiteral`;
-/// - otherwise, return a `Expr::FString`.
+/// - otherwise, return an `Expr::FString` if a valid delimiter is available.
 mod print_arguments {
     use itertools::Itertools;
+    use ruff_python_ast::str::TripleQuotes;
     use ruff_python_ast::{
         Arguments, ConversionFlag, Expr, ExprFString, FString, FStringFlags, FStringValue,
         InterpolatedElement, InterpolatedStringElement, InterpolatedStringElements,
-        InterpolatedStringLiteralElement, StringLiteral, StringLiteralFlags,
+        InterpolatedStringLiteralElement, StringFlags, StringLiteral, StringLiteralFlags,
     };
     use ruff_text_size::TextRange;
 
@@ -218,9 +230,62 @@ mod print_arguments {
         }))
     }
 
+    /// Selects a delimiter compatible with the message and target Python version.
+    fn fstring_flags(
+        checker: &Checker,
+        elements: &InterpolatedStringElements,
+    ) -> Option<FStringFlags> {
+        let preferred = checker.default_fstring_flags();
+        let opposite = preferred.with_quote_style(preferred.quote_style().opposite());
+        [
+            preferred,
+            opposite,
+            preferred.with_triple_quotes(TripleQuotes::Yes),
+            opposite.with_triple_quotes(TripleQuotes::Yes),
+        ]
+        .into_iter()
+        .find(|&flags| can_use_delimiter(checker, elements, flags))
+    }
+
+    fn can_use_delimiter(
+        checker: &Checker,
+        elements: &InterpolatedStringElements,
+        flags: FStringFlags,
+    ) -> bool {
+        elements.iter().all(|element| match element {
+            InterpolatedStringElement::Literal(literal) => {
+                // The generator escapes the preferred quote only if both quotes occur.
+                literal.contains(flags.quote_style().opposite().as_char())
+                    || (!literal.contains(flags.quote_str())
+                        && !literal.ends_with(flags.quote_style().as_char()))
+            }
+            InterpolatedStringElement::Interpolation(field) => {
+                if !checker.target_version().supports_pep_701() {
+                    // Code generation can change the quotes in a string literal.
+                    let valid = |text: &str| {
+                        !text.contains(flags.quote_str())
+                            && !text.contains('\\')
+                            && (flags.is_triple_quoted() || !text.contains(['\r', '\n']))
+                    };
+                    if !valid(&checker.generator().expr(&field.expression))
+                        || field.debug_text.as_ref().is_some_and(|debug| {
+                            !valid(debug.leading()) || !valid(debug.trailing())
+                        })
+                    {
+                        return false;
+                    }
+                }
+                field
+                    .format_spec
+                    .as_ref()
+                    .is_none_or(|spec| can_use_delimiter(checker, &spec.elements, flags))
+            }
+        })
+    }
+
     /// Converts the `sep` and `args` arguments to a [`Expr::FString`].
     ///
-    /// This function will only return [`None`] if there are no arguments at all.
+    /// Returns [`None`] for empty arguments or if no f-string delimiter works.
     ///
     /// ## Note
     /// This function will always return an f-string, even if all arguments are string literals.
@@ -231,7 +296,7 @@ mod print_arguments {
     fn args_to_fstring_expr(
         mut args: impl ExactSizeIterator<Item = Vec<InterpolatedStringElement>>,
         sep: impl ExactSizeIterator<Item = InterpolatedStringElement>,
-        flags: FStringFlags,
+        checker: &Checker,
     ) -> Option<Expr> {
         // If there are no arguments, short-circuit and return `None`
         let first_arg = args.next()?;
@@ -243,9 +308,11 @@ mod print_arguments {
             elements
         });
 
+        let elements = InterpolatedStringElements::from(fstring_elements);
+        let flags = fstring_flags(checker, &elements)?;
         Some(Expr::FString(ExprFString {
             value: FStringValue::single(FString {
-                elements: InterpolatedStringElements::from(fstring_elements),
+                elements,
                 flags,
                 range: TextRange::default(),
                 node_index: ruff_python_ast::AtomicNodeIndex::NONE,
@@ -267,7 +334,7 @@ mod print_arguments {
     ///
     /// - [`Some`]<[`Expr::StringLiteral`]> if all arguments including `sep` are string literals.
     /// - [`Some`]<[`Expr::FString`]> if any of the arguments are not string literals.
-    /// - [`None`] if the `print` contains no positional arguments at all.
+    /// - [`None`] if there are no positional arguments or no valid f-string delimiter.
     pub(super) fn to_expr(arguments: &Arguments, checker: &Checker) -> Option<Expr> {
         // Convert the `sep` argument into `FStringElement`s
         let sep = arguments
@@ -302,12 +369,6 @@ mod print_arguments {
         // Attempt to convert the `sep` and `args` arguments to a string literal,
         // falling back to an f-string if the arguments are not all string literals.
         args_to_string_literal_expr(args.iter(), sep.iter(), checker.default_string_flags())
-            .or_else(|| {
-                args_to_fstring_expr(
-                    args.into_iter(),
-                    sep.into_iter(),
-                    checker.default_fstring_flags(),
-                )
-            })
+            .or_else(|| args_to_fstring_expr(args.into_iter(), sep.into_iter(), checker))
     }
 }

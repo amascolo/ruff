@@ -540,3 +540,38 @@ help: Remove unnecessary `list()` call
 ```
 
 <!-- fmt:on -->
+
+## Comments in quoted annotations
+
+Removing the outer call is unsafe when it would discard a comment inside the annotation.
+
+```toml
+lint.select = ["C413"]
+```
+
+```py
+# snapshot: unnecessary-list-call-around-sorted
+x: """Annotated[int, list
+    (  # Keep this comment
+        sorted(items))]"""
+```
+
+```snapshot
+error[C413]: Unnecessary `list()` call around `sorted()`
+ --> src/mdtest_snippet.py:2:22
+  |
+2 |   x: """Annotated[int, list
+  |  ______________________^
+3 | |     (  # Keep this comment
+4 | |         sorted(items))]"""
+  | |______________________^
+help: Remove unnecessary `list()` call
+  |
+1 | # snapshot: unnecessary-list-call-around-sorted
+  - x: """Annotated[int, list
+  -     (  # Keep this comment
+  -         sorted(items))]"""
+2 + x: """Annotated[int, sorted(items)]"""
+  |
+note: This is an unsafe fix and may change runtime behavior
+```

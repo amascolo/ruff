@@ -1,6 +1,6 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::Expr;
-use ruff_text_size::Ranged;
+use ruff_text_size::{Ranged, TextRange};
 
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
@@ -140,20 +140,23 @@ pub(crate) fn unnecessary_call_around_sorted(
     let Some(mut diagnostic) = diagnostic else {
         return;
     };
+    if semantic.in_complex_string_type_definition() {
+        return;
+    }
+    let locator = checker.locator();
     diagnostic.try_set_fix(|| {
         let edit = fixes::fix_unnecessary_call_around_sorted(
             expr,
             inner,
             unnecessary_function,
-            checker.locator(),
+            locator,
             checker.stylist(),
         )?;
         if matches!(unnecessary_function, UnnecessaryFunction::List)
-            && checker
-                .comment_ranges()
-                .comments_in_range(expr.range())
-                .iter()
-                .all(|comment| inner.range().contains_range(*comment))
+            // Only the callee and delimiters surround `sorted`, so any `#` starts a comment,
+            // even inside a quoted annotation where file-level comment ranges omit it.
+            && !locator.slice(TextRange::new(expr.start(), inner.start())).contains('#')
+            && !locator.slice(TextRange::new(inner.end(), expr.end())).contains('#')
         {
             Ok(Fix::safe_edit(edit))
         } else {

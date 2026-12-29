@@ -4,6 +4,8 @@ use ruff_text_size::{Ranged, TextRange};
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::name::Name;
 use ruff_python_semantic::{ScopeKind, SemanticModel};
+use ruff_python_trivia::is_python_whitespace;
+use ruff_source_file::LineRanges;
 
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
@@ -116,7 +118,8 @@ impl AlwaysFixableViolation for NegateNotEqualOp {
 /// Outside of a boolean context (such as an `if` test), the fix wraps the operand in
 /// `bool(...)` unless the operand is already known to be a `bool`. This rule will emit a
 /// diagnostic but not suggest a fix if that wrapper is needed and `bool` has been shadowed
-/// from its builtin binding.
+/// from its builtin binding. Ruff also omits the fix when it can't locate the operators
+/// reliably in a string annotation, such as one formed by implicit concatenation.
 ///
 /// ## References
 /// - [Python documentation: Comparisons](https://docs.python.org/3/reference/expressions.html#comparisons)
@@ -269,7 +272,7 @@ pub(crate) fn double_negation(checker: &Checker, expr: &Expr, op: UnaryOp, opera
     let Expr::UnaryOp(ast::ExprUnaryOp {
         op: operand_op,
         operand,
-        range: _,
+        range: inner_range,
         node_index: _,
     }) = operand
     else {
@@ -285,9 +288,36 @@ pub(crate) fn double_negation(checker: &Checker, expr: &Expr, op: UnaryOp, opera
         },
         expr.range(),
     );
+    // Complex string annotations don't have reliable source offsets for the two operators.
+    if checker.semantic().in_complex_string_type_definition() {
+        return;
+    }
     if checker.semantic().in_boolean_test() || is_always_bool(operand, checker.semantic()) {
+        let locator = checker.locator();
+        let replacement = if locator.contains_line_break(expr.range())
+            || operand.precedence() < ast::OperatorPrecedence::Not
+        {
+            // The operand range excludes parentheses needed for line joining or precedence.
+            // Use one replacement so nested fixes overlap and only one applies per pass.
+            let without_not = |range: TextRange| {
+                locator.slice(range).strip_prefix("not").map(|rest| {
+                    rest.trim_start_matches(|c| {
+                        is_python_whitespace(c) || matches!(c, '\\' | '\r' | '\n')
+                    })
+                })
+            };
+            let (Some(prefix), Some(suffix)) = (
+                without_not(TextRange::new(expr.start(), inner_range.start())),
+                without_not(TextRange::new(inner_range.start(), expr.end())),
+            ) else {
+                return;
+            };
+            format!("{prefix}{suffix}")
+        } else {
+            locator.slice(operand.as_ref()).to_string()
+        };
         diagnostic.set_fix(Fix::safe_edit(Edit::range_replacement(
-            checker.locator().slice(operand.as_ref()).to_string(),
+            replacement,
             expr.range(),
         )));
     } else if checker.semantic().has_builtin_binding("bool") {

@@ -276,3 +276,80 @@ help: Replace with `x in y`
 7 +     print(x in y)  # snapshot: double-negation
   |
 ```
+
+## Parentheses around a multiline operand
+
+```py
+# snapshot: double-negation
+if not not (a
+            == b):
+    pass
+```
+
+```snapshot
+error[SIM208]: Use `a == b` instead of `not (not a == b)`
+ --> src/mdtest_snippet.py:2:4
+  |
+2 |   if not not (a
+  |  ____^
+3 | |             == b):
+  | |_________________^
+help: Replace with `a == b`
+  |
+1 | # snapshot: double-negation
+  - if not not (a
+2 + if (a
+3 |             == b):
+  |
+```
+
+## Operator precedence
+
+Removing both negations preserves the grouping of `or` inside `and`.
+
+```py
+if a and not (not (b or c)):  # snapshot: double-negation
+    pass
+```
+
+```snapshot
+error[SIM208]: Use `b or c` instead of `not (not b or c)`
+ --> src/mdtest_snippet.py:1:10
+  |
+1 | if a and not (not (b or c)):  # snapshot: double-negation
+  |          ^^^^^^^^^^^^^^^^^^
+help: Replace with `b or c`
+  |
+  - if a and not (not (b or c)):  # snapshot: double-negation
+1 + if a and ((b or c)):  # snapshot: double-negation
+2 |     pass
+  |
+```
+
+## Parentheses around the inner negation
+
+A [split call](https://github.com/astral-sh/ruff/issues/7455#issuecomment-1722459666) can rely on
+the parentheses around the inner negation.
+
+```py
+# snapshot: double-negation
+enabled = not (not bool  # Keep the call on the next line.
+               (value))
+```
+
+```snapshot
+error[SIM208]: Use `bool(value)` instead of `not (not bool(value))`
+ --> src/mdtest_snippet.py:2:11
+  |
+2 |   enabled = not (not bool  # Keep the call on the next line.
+  |  ___________^
+3 | |                (value))
+  | |_______________________^
+help: Replace with `bool(value)`
+  |
+1 | # snapshot: double-negation
+  - enabled = not (not bool  # Keep the call on the next line.
+2 + enabled = (bool  # Keep the call on the next line.
+3 |                (value))
+  |
+```

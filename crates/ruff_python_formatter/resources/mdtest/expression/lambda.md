@@ -764,6 +764,45 @@ def a():
     )
 ```
 
+To keep the two comments on opposite sides of the body’s opening parenthesis, we break after
+the colon. The assignment needs parentheses around the lambda to allow that break.
+
+```py
+x = (lambda:
+    # marker
+    (
+    # comment
+    y := 1
+))
+```
+
+```py {data-mdtest="snapshot"}
+x = (
+    lambda:
+    # marker
+    (
+        # comment
+        y := 1
+    )
+)
+```
+
+With only end-of-line comments, the opening parenthesis can stay beside the colon.
+
+```py
+x = (lambda:  # header
+    (  # body
+        y
+    )
+)
+```
+
+```py {data-mdtest="snapshot"}
+x = lambda: (  # header  # body
+    y
+)
+```
+
 ## Long lambda expressions
 
 In this [example from the ecosystem](https://github.com/astral-sh/ruff/pull/21385), the

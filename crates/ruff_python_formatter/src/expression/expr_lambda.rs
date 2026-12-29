@@ -132,11 +132,26 @@ impl FormatNodeRule<ExprLambda> for FormatExprLambda {
             write!(f, [space()])?;
         }
 
+        let separate_body_comments = !dangling_header_comments.is_empty()
+            && comments.has_leading(body)
+            && f.context().is_expression_parenthesized(body.into());
+
         let fmt_body = FormatBody {
+            separate_body_comments,
             body,
             dangling_header_comments,
             needs_parentheses: body.needs_parentheses(item.into(), f.context()),
         };
+
+        // When `FormatBody` breaks before the opening parenthesis, `fits_expanded` would
+        // hide that break and let the assignment drop the parentheses around the lambda.
+        if separate_body_comments
+            && dangling_header_comments
+                .iter()
+                .any(|comment| comment.line_position().is_own_line())
+        {
+            return fmt_body.fmt(f);
+        }
 
         match self.layout {
             ExprLambdaLayout::Assignment => fits_expanded(&fmt_body).fmt(f),
@@ -253,6 +268,9 @@ struct FormatBody<'a> {
     /// )
     /// ```
     dangling_header_comments: &'a [SourceComment],
+
+    /// Keep header comments outside the parentheses around the body.
+    separate_body_comments: bool,
     needs_parentheses: OptionalParentheses,
 }
 
@@ -262,6 +280,7 @@ impl Format<PyFormatContext<'_>> for FormatBody<'_> {
         let FormatBody {
             dangling_header_comments,
             body,
+            separate_body_comments,
             needs_parentheses,
         } = self;
 
@@ -319,8 +338,7 @@ impl Format<PyFormatContext<'_>> for FormatBody<'_> {
             //      )
             // )
             // ```
-            let comments = f.context().comments();
-            if f.context().is_expression_parenthesized(body.into()) && comments.has_leading(body) {
+            if *separate_body_comments {
                 trailing_comments(dangling_header_comments).fmt(f)?;
 
                 // Note that `leading_body_comments` have already been formatted as part of

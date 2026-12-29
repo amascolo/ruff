@@ -229,3 +229,37 @@ error[PLW0108]: Lambda may be unnecessary; consider inlining inner function
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 help: Inline function call
 ```
+
+## Generator lambdas
+
+Ruff skips generator lambdas because inlining the callable would move `yield` or `yield from` into
+the enclosing scope.
+
+```py
+m = map(lambda v: (yield from (lambda: int))(v), values)
+_ = lambda x: (yield)(x)
+_ = lambda x: (yield obj).method(x)
+_ = lambda: (lambda f=(yield): f)()
+```
+
+A `yield` in a nested lambda's body belongs to that lambda.
+
+```py
+# snapshot: unnecessary-lambda
+_ = lambda x: (lambda y: (yield y))(x)
+```
+
+```snapshot
+error[PLW0108]: Lambda may be unnecessary; consider inlining inner function
+ --> src/mdtest_snippet.py:6:5
+  |
+6 | _ = lambda x: (lambda y: (yield y))(x)
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Inline function call
+  |
+5 | # snapshot: unnecessary-lambda
+  - _ = lambda x: (lambda y: (yield y))(x)
+6 + _ = lambda y: (yield y)
+  |
+note: This is an unsafe fix and may change runtime behavior
+```

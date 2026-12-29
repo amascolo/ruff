@@ -204,15 +204,17 @@ pub(crate) fn unnecessary_lambda(checker: &Checker, lambda: &ExprLambda) {
         }
     }
 
+    let mut callee = CalleeVisitor::default();
+    callee.visit_expr(func);
+
+    // Inlining the callee would move the yield out of the generator lambda.
+    if callee.has_yield {
+        return;
+    }
+
     // The lambda is necessary if it uses one of its parameters _as_ the function call.
     // Ex) `lambda x, y: x(y)`
-    let names = {
-        let mut finder = NameFinder::default();
-        finder.visit_expr(func);
-        finder.names
-    };
-
-    for name in &names {
+    for name in &callee.names {
         if let Some(binding_id) = checker.semantic().resolve_name(name) {
             let binding = checker.semantic().binding(binding_id);
             if checker.semantic().is_current_scope(binding.scope) {
@@ -224,7 +226,7 @@ pub(crate) fn unnecessary_lambda(checker: &Checker, lambda: &ExprLambda) {
     let mut diagnostic = checker.report_diagnostic(UnnecessaryLambda, lambda.range());
     // Suppress the fix if the assignment expression target shadows one of the lambda's parameters.
     // This is necessary to avoid introducing a change in the behavior of the program.
-    for name in names {
+    for name in callee.names {
         if let Some(binding_id) = checker.semantic().lookup_symbol(name.id()).binding_id() {
             let binding = checker.semantic().binding(binding_id);
             if checker
@@ -251,17 +253,29 @@ pub(crate) fn unnecessary_lambda(checker: &Checker, lambda: &ExprLambda) {
     )));
 }
 
-/// Identify all `Expr::Name` nodes in an AST.
+/// Tracks names referenced by the callee and yields in the enclosing lambda.
 #[derive(Debug, Default)]
-struct NameFinder<'a> {
-    /// A map from identifier to defining expression.
+struct CalleeVisitor<'a> {
     names: Vec<&'a ast::ExprName>,
+    has_yield: bool,
 }
 
-impl<'a> Visitor<'a> for NameFinder<'a> {
+impl<'a> Visitor<'a> for CalleeVisitor<'a> {
     fn visit_expr(&mut self, expr: &'a Expr) {
-        if let Expr::Name(expr_name) = expr {
-            self.names.push(expr_name);
+        match expr {
+            Expr::Name(name) => self.names.push(name),
+            Expr::Yield(_) | Expr::YieldFrom(_) => self.has_yield = true,
+            Expr::Lambda(lambda) => {
+                if let Some(parameters) = &lambda.parameters {
+                    self.visit_parameters(parameters);
+                }
+                // The body can capture names, but only defaults can yield in the outer scope.
+                let has_yield = self.has_yield;
+                self.visit_expr(&lambda.body);
+                self.has_yield = has_yield;
+                return;
+            }
+            _ => {}
         }
         visitor::walk_expr(self, expr);
     }

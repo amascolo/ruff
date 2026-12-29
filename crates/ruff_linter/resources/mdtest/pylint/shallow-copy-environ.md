@@ -58,3 +58,61 @@ help: Replace with `os.environ.copy()`
   |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Multiline attribute access
+
+The fix preserves implicit line continuation when a line break falls on either side of the dot.
+
+```py
+import copy
+import os
+
+# snapshot: shallow-copy-environ
+env = copy.copy(os.  # Keep this comment.
+    environ)
+```
+
+```snapshot
+error[PLW1507]: Shallow copy of `os.environ` via `copy.copy(os.environ)`
+ --> src/mdtest_snippet.py:5:7
+  |
+5 |   env = copy.copy(os.  # Keep this comment.
+  |  _______^
+6 | |     environ)
+  | |____________^
+help: Replace with `os.environ.copy()`
+  |
+4 | # snapshot: shallow-copy-environ
+  - env = copy.copy(os.  # Keep this comment.
+  -     environ)
+5 + env = (os.  # Keep this comment.
+6 +     environ).copy()
+7 | # snapshot: shallow-copy-environ
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+```py
+# snapshot: shallow-copy-environ
+env = copy.copy(os
+    .environ)
+```
+
+```snapshot
+error[PLW1507]: Shallow copy of `os.environ` via `copy.copy(os.environ)`
+ --> src/mdtest_snippet.py:8:7
+  |
+8 |   env = copy.copy(os
+  |  _______^
+9 | |     .environ)
+  | |_____________^
+help: Replace with `os.environ.copy()`
+  |
+7 | # snapshot: shallow-copy-environ
+  - env = copy.copy(os
+  -     .environ)
+8 + env = (os
+9 +     .environ).copy()
+  |
+note: This is an unsafe fix and may change runtime behavior
+```

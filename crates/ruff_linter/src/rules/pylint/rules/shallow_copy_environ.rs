@@ -1,6 +1,7 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::{self as ast};
 use ruff_python_semantic::Modules;
+use ruff_source_file::LineRanges;
 use ruff_text_size::Ranged;
 
 use crate::checkers::ast::Checker;
@@ -89,8 +90,15 @@ pub(crate) fn shallow_copy_environ(checker: &Checker, call: &ast::ExprCall) {
     }
 
     let mut diagnostic = checker.report_diagnostic(ShallowCopyEnviron, call.range());
+    let environ = checker.locator().slice(arg);
+    let replacement = if checker.locator().contains_line_break(arg.range()) {
+        // The removed call parentheses provided implicit line continuation.
+        format!("({environ}).copy()")
+    } else {
+        format!("{environ}.copy()")
+    };
     diagnostic.set_fix(Fix::unsafe_edit(Edit::range_replacement(
-        format!("{}.copy()", checker.locator().slice(arg)),
+        replacement,
         call.range(),
     )));
 }

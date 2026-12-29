@@ -2,6 +2,7 @@ use anyhow::Result;
 use itertools::Itertools;
 
 use ruff_macros::{ViolationMetadata, derive_message_formats};
+use ruff_python_ast::helpers::any_over_expr;
 use ruff_python_ast::token::parenthesized_range;
 use ruff_python_ast::{self as ast, Arguments, Expr, PythonVersion};
 use ruff_python_semantic::SemanticModel;
@@ -30,8 +31,9 @@ use crate::{AlwaysFixableViolation, Edit, Fix};
 /// - `[item for sublist in lists for item in sublist]`
 ///
 /// When fixing relevant violations, Ruff uses the starred-list-comprehension
-/// form on Python 3.15 and later. On older Python versions, Ruff falls back to
-/// the `functools.reduce` form, which outperforms the other pre-3.15
+/// form on Python 3.15 and later unless the iterable contains an assignment
+/// expression. In that case and on older Python versions, Ruff falls back
+/// to the `functools.reduce` form, which outperforms the other pre-3.15
 /// alternatives in [microbenchmarks].
 ///
 /// ## Example
@@ -58,11 +60,10 @@ use crate::{AlwaysFixableViolation, Edit, Fix};
 /// ## Fix safety
 ///
 /// This fix is always marked as unsafe because the replacement may accept any
-/// iterable where `sum` previously required lists. On Python 3.15 and later,
-/// Ruff uses iterable unpacking within a list comprehension; on older Python
-/// versions, Ruff uses `operator.iadd`. In both cases, code that previously
-/// raised an error may silently succeed. Moreover, the fix could remove
-/// comments from the original code.
+/// iterable where `sum` previously required lists. Ruff uses either iterable
+/// unpacking within a list comprehension or `operator.iadd`. In both cases,
+/// code that previously raised an error may silently succeed. Moreover,
+/// the fix could remove comments from the original code.
 ///
 /// ## References
 /// - [_How Not to Flatten a List of Lists in Python_](https://mathieularose.com/how-not-to-flatten-a-list-of-lists-in-python)
@@ -82,8 +83,8 @@ enum QuadraticListSummationFixStyle {
 }
 
 impl QuadraticListSummationFixStyle {
-    fn from_target_version(target_version: PythonVersion) -> Self {
-        if target_version >= PythonVersion::PY315 {
+    fn for_iterable(iterable: &Expr, target_version: PythonVersion) -> Self {
+        if target_version >= PythonVersion::PY315 && !any_over_expr(iterable, Expr::is_named_expr) {
             Self::StarredListComprehension
         } else {
             Self::FunctoolsReduce
@@ -132,7 +133,8 @@ pub(crate) fn quadratic_list_summation(checker: &Checker, call: &ast::ExprCall) 
         return;
     }
 
-    let fix_style = QuadraticListSummationFixStyle::from_target_version(checker.target_version());
+    let fix_style =
+        QuadraticListSummationFixStyle::for_iterable(iterable, checker.target_version());
     let mut diagnostic =
         checker.report_diagnostic(QuadraticListSummation { fix_style }, call.range());
     diagnostic.try_set_fix(|| convert_to_fix(iterable, call, checker, fix_style));

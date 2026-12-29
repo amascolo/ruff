@@ -85,3 +85,35 @@ help: Replace with a starred list comprehension
   |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Assignment expression in a generator
+
+```toml
+target-version = "py315"
+lint.select = ["RUF017"]
+```
+
+A comprehension iterable cannot contain an assignment expression, even inside a nested generator.
+Ruff falls back to `functools.reduce` in this case.
+
+```py
+# snapshot: quadratic-list-summation
+sum(((last := row) for row in rows), [])
+```
+
+```snapshot
+error[RUF017]: Avoid quadratic list summation
+ --> src/mdtest_snippet.py:2:1
+  |
+2 | sum(((last := row) for row in rows), [])
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `functools.reduce`
+  |
+1 | # snapshot: quadratic-list-summation
+  - sum(((last := row) for row in rows), [])
+2 + import functools
+3 + import operator
+4 + functools.reduce(operator.iadd, ((last := row) for row in rows), [])
+  |
+note: This is an unsafe fix and may change runtime behavior
+```

@@ -1,6 +1,7 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
+use ruff_python_ast::helpers::any_over_expr;
 use ruff_python_ast::visitor::Visitor;
-use ruff_python_ast::{ExprSubscript, StmtClassDef};
+use ruff_python_ast::{Expr, ExprSubscript, StmtClassDef};
 use ruff_text_size::Ranged;
 
 use crate::checkers::ast::Checker;
@@ -236,6 +237,15 @@ pub(crate) fn non_pep695_generic_class(checker: &Checker, class_def: &StmtClassD
             diagnostic.defuse();
             return;
         };
+
+        // The remaining class arguments move into a scope that forbids assignment expressions.
+        if arguments.args[..generic_idx]
+            .iter()
+            .chain(arguments.keywords.iter().map(|keyword| &keyword.value))
+            .any(|expr| any_over_expr(expr, Expr::is_named_expr))
+        {
+            return;
+        }
 
         // build the fix as a String to avoid removing comments from the entire function body
         let type_params = DisplayTypeVars {

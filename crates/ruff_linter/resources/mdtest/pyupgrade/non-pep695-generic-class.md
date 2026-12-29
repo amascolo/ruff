@@ -600,3 +600,38 @@ error[UP046]: Generic class `BadStr` uses `Generic` subclass instead of type par
   |              ^^^^^^^^^^^^^^^
 help: Use type parameters
 ```
+
+## Assignment expressions in class arguments
+
+Python forbids assignment expressions in the bases and keyword arguments of a class with inline
+type parameters. Ruff reports these classes without offering a fix.
+
+```py
+from typing import Generic, TypeVar
+
+T = TypeVar("T")
+
+
+# snapshot: non-pep695-generic-class
+class Derived((Base := list), Generic[T]): ...
+
+
+# snapshot: non-pep695-generic-class
+class WithMeta(Generic[T], metaclass=type(base := list)): ...
+```
+
+```snapshot
+error[UP046]: Generic class `Derived` uses `Generic` subclass instead of type parameters
+ --> src/mdtest_snippet.py:7:31
+  |
+7 | class Derived((Base := list), Generic[T]): ...
+  |                               ^^^^^^^^^^
+help: Use type parameters
+
+error[UP046]: Generic class `WithMeta` uses `Generic` subclass instead of type parameters
+  --> src/mdtest_snippet.py:11:16
+   |
+11 | class WithMeta(Generic[T], metaclass=type(base := list)): ...
+   |                ^^^^^^^^^^
+help: Use type parameters
+```

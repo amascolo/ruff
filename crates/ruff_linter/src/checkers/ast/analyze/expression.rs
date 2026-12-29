@@ -668,7 +668,9 @@ pub(crate) fn expression(expr: &Expr, checker: &Checker) {
             if checker.is_rule_enabled(Rule::RedundantSuperArguments) {
                 pyupgrade::rules::redundant_super_arguments(checker, call);
             }
-            if checker.is_rule_enabled(Rule::UnnecessaryEncodeUTF8) {
+            if checker.is_rule_enabled(Rule::UnnecessaryEncodeUTF8)
+                && checker.has_literal_source_ranges()
+            {
                 pyupgrade::rules::unnecessary_encode_utf8(checker, call);
             }
             if checker.is_rule_enabled(Rule::UnnecessaryLiteralConstructor) {
@@ -1080,7 +1082,8 @@ pub(crate) fn expression(expr: &Expr, checker: &Checker) {
             if checker.is_rule_enabled(Rule::MapIntVersionParsing) {
                 ruff::rules::map_int_version_parsing(checker, call);
             }
-            if checker.is_rule_enabled(Rule::UnrawRePattern) {
+            if checker.is_rule_enabled(Rule::UnrawRePattern) && checker.has_literal_source_ranges()
+            {
                 ruff::rules::unraw_re_pattern(checker, call);
             }
             if checker.is_rule_enabled(Rule::AirflowDagNoScheduleArgument) {
@@ -1186,10 +1189,14 @@ pub(crate) fn expression(expr: &Expr, checker: &Checker) {
             }
         }
         Expr::FString(f_string_expr @ ast::ExprFString { value, .. }) => {
-            if checker.is_rule_enabled(Rule::FStringMissingPlaceholders) {
+            if checker.is_rule_enabled(Rule::FStringMissingPlaceholders)
+                && checker.has_literal_source_ranges()
+            {
                 pyflakes::rules::f_string_missing_placeholders(checker, f_string_expr);
             }
-            if checker.is_rule_enabled(Rule::ExplicitFStringTypeConversion) {
+            if checker.is_rule_enabled(Rule::ExplicitFStringTypeConversion)
+                && checker.has_literal_source_ranges()
+            {
                 for f_string in value.f_strings() {
                     ruff::rules::explicit_f_string_type_conversion(checker, f_string);
                 }
@@ -1308,7 +1315,9 @@ pub(crate) fn expression(expr: &Expr, checker: &Checker) {
                         }
                     }
                 }
-                if checker.is_rule_enabled(Rule::PrintfStringFormatting) {
+                if checker.is_rule_enabled(Rule::PrintfStringFormatting)
+                    && checker.has_literal_source_ranges()
+                {
                     pyupgrade::rules::printf_string_formatting(checker, bin_op, format_string);
                 }
                 if checker.is_rule_enabled(Rule::BadStringFormatType) {

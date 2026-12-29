@@ -618,4 +618,19 @@ help: Remove extraneous `f` prefix
 
 <!-- fmt:on -->
 
+## Formatting inside a quoted annotation
+
+The nested f-string prefix has no reliable source offset for removal.
+
+<!-- fmt:off -->
+
+```py
+# Données en été
+from typing import Annotated
+
+a: "Annotated[int, f\"abc\"]"  # ok
+```
+
+<!-- fmt:on -->
+
 [#18807]: https://github.com/astral-sh/ruff/issues/18807

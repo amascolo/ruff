@@ -210,3 +210,20 @@ Booleans are accepted for integer, character, and floating-point conversions.
 ```py
 "%d %c %f" % (True, True, True)
 ```
+
+## Formatting inside a quoted annotation
+
+Ruff checks the decoded format specifier and reports mismatches on the enclosing annotation.
+
+<!-- fmt:off -->
+
+```py
+# Données en été
+from typing import Annotated
+
+x = 1
+a: "Annotated[int, \"%s\" % x]"  # ok
+b: "Annotated[int, \"%d\" % 'x']"  # error: 4 [bad-string-format-type]
+```
+
+<!-- fmt:on -->

@@ -23,6 +23,11 @@ pub(crate) fn string_like(string_like: StringLike, checker: &Checker) {
             flake8_pyi::rules::string_or_bytes_too_long_in_stub(checker, string_like);
         }
     }
+    // Quote and escape checks need source offsets. Nested literals in complex
+    // annotations have offsets relative to the decoded string instead.
+    if !checker.has_literal_source_ranges() {
+        return;
+    }
     if checker.any_rule_enabled(&[
         Rule::BadQuotesInlineString,
         Rule::BadQuotesMultilineString,

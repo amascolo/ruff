@@ -264,3 +264,12 @@ help: Add backslash to escape sequence
 5 | )
   |
 ```
+
+## Escapes in a forward reference
+
+The nested string still contains a backslash after decoding, but its offsets cannot be used to
+check the source.
+
+```py
+santé: "list[\"Literal['\\\\t']\"]"  # ok
+```

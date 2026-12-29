@@ -351,3 +351,11 @@ help: Remove unicode prefix
 51 + "" "helloooo"
    |
 ```
+
+## Unicode prefix in a forward reference
+
+The prefix in the decoded annotation has no reliable source range for an edit.
+
+```py
+journées: "list[u\"Day\"]"  # ok
+```

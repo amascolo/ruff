@@ -411,3 +411,20 @@ help: Replace with `collections.defaultdict`
 8 + def f(x: "defaultdict[str, str]") -> None: ...
   |
 ```
+
+## Nested reference after a multibyte character
+
+Both deprecated aliases are reported on the concatenated annotation.
+
+<!-- fmt:off -->
+
+```py
+# café
+from typing import List
+
+# error: 10 [non-pep585-annotation]
+# error: 10 [non-pep585-annotation]
+def f(x: "Li" "st['List[str]']") -> None: ...
+```
+
+<!-- fmt:on -->

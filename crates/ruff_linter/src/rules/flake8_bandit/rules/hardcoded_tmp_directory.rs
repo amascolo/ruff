@@ -1,11 +1,12 @@
 use ruff_python_ast::{self as ast, Expr, StringLike};
-use ruff_text_size::{Ranged, TextRange};
+use ruff_text_size::TextRange;
 
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 
 use crate::Violation;
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
+use crate::rules::flake8_bandit::helpers::check_string_literals;
 
 /// ## What it does
 /// Checks for the use of hardcoded temporary file or directory paths.
@@ -59,29 +60,9 @@ impl Violation for HardcodedTempFile {
 
 /// S108
 pub(crate) fn hardcoded_tmp_directory(checker: &Checker, string: StringLike) {
-    match string {
-        StringLike::String(ast::ExprStringLiteral { value, .. }) => {
-            check(checker, value.to_str(), string.range());
-        }
-        StringLike::FString(ast::ExprFString { value, .. }) => {
-            for part in value {
-                match part {
-                    ast::FStringPartRef::Literal(literal) => {
-                        check(checker, literal, literal.range());
-                    }
-                    ast::FStringPartRef::FString(f_string) => {
-                        for literal in f_string.elements.literals() {
-                            check(checker, literal, literal.range());
-                        }
-                    }
-                }
-            }
-        }
-        // These are not actually strings
-        StringLike::Bytes(_) => (),
-        // TODO(dylan) - verify that we should skip these
-        StringLike::TString(_) => (),
-    }
+    check_string_literals(checker.semantic(), string, |value, range| {
+        check(checker, value, range);
+    });
 }
 
 fn check(checker: &Checker, value: &str, range: TextRange) {

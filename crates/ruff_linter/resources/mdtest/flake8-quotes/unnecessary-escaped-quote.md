@@ -679,3 +679,11 @@ help: Remove backslash
 17 + f'\"normal\" {f'"nested" {'other'} "double quotes"'} normal'  # Q004
    |
 ```
+
+## Escaped quotes in a forward reference
+
+Ruff skips the nested string because its quotes have no reliable source offsets.
+
+```py
+journées: "list[\"Literal['Day']\"]"  # ok
+```

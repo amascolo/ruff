@@ -2764,8 +2764,8 @@ bitflags! {
         /// x: "list[int]" = []
         /// ```
         ///
-        /// "Simple" string type definitions are those that consist of a single string literal,
-        /// as opposed to an implicitly concatenated string literal.
+        /// "Simple" string type definitions consist of one literal whose decoded contents
+        /// match the source at the original offsets.
         ///
         /// Note that this flag is only set when we are actually *visiting* the deferred definition,
         /// not when we "pass by" it when initially traversing the source tree.
@@ -2778,8 +2778,8 @@ bitflags! {
         /// x: ("list" "[int]") = []
         /// ```
         ///
-        /// "Complex" string type definitions are those that consist of a implicitly concatenated
-        /// string literals. These are uncommon but valid.
+        /// "Complex" string type definitions have decoded offsets that can differ
+        /// from source offsets due to concatenation or escapes, including in nested annotations.
         ///
         /// Note that this flag is only set when we are actually *visiting* the deferred definition,
         /// not when we "pass by" it when initially traversing the source tree.

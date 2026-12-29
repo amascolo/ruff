@@ -320,12 +320,12 @@ note: This is an unsafe fix and may change runtime behavior
 
 ## Nested escaped forward references
 
-Quoting a nested type expression handles escaped quotes inside its forward references.
+Quoting a nested type expression handles escaped quotes even after a multibyte character in the source.
 
 <!-- fmt:off -->
 
 ```py
-def f():
+def gérer():
     from typing import cast, Annotated, Literal
 
     # snapshot: cast-with-unquoted-type

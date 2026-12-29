@@ -495,6 +495,33 @@ def f() -> Optional["Queue[str]"]:
     return None
 ```
 
+### Escaped quotes around a forward reference
+
+Ruff reports the undefined name on the enclosing annotation. The offset of `Day` in the decoded
+annotation falls inside the UTF-8 encoding of `é` in the source.
+
+<!-- fmt:off -->
+
+```py
+journées: "list[\"Day\"]"  # error: 11 [undefined-name]
+```
+
+<!-- fmt:on -->
+
+### Forward reference in an implicitly concatenated annotation
+
+Even if the decoded offset points to matching text in a comment, the diagnostic belongs on the
+annotation.
+
+<!-- fmt:off -->
+
+```py
+# See Missing
+items: "li" "st['Missing']"  # error: 8 [undefined-name]
+```
+
+<!-- fmt:on -->
+
 ### Forward references inside a nested class
 
 ```py

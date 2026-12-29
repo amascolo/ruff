@@ -1,10 +1,10 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
-use ruff_python_ast::{self as ast, StringLike};
-use ruff_text_size::Ranged;
+use ruff_python_ast::StringLike;
 
 use crate::Violation;
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
+use crate::rules::flake8_bandit::helpers::check_string_literals;
 
 /// ## What it does
 /// Checks for hardcoded bindings to all network interfaces (`0.0.0.0`).
@@ -40,34 +40,9 @@ impl Violation for HardcodedBindAllInterfaces {
 
 /// S104
 pub(crate) fn hardcoded_bind_all_interfaces(checker: &Checker, string: StringLike) {
-    match string {
-        StringLike::String(ast::ExprStringLiteral { value, .. }) => {
-            if value == "0.0.0.0" {
-                checker.report_diagnostic(HardcodedBindAllInterfaces, string.range());
-            }
+    check_string_literals(checker.semantic(), string, |value, range| {
+        if value == "0.0.0.0" {
+            checker.report_diagnostic(HardcodedBindAllInterfaces, range);
         }
-        StringLike::FString(ast::ExprFString { value, .. }) => {
-            for part in value {
-                match part {
-                    ast::FStringPartRef::Literal(literal) => {
-                        if &**literal == "0.0.0.0" {
-                            checker.report_diagnostic(HardcodedBindAllInterfaces, literal.range());
-                        }
-                    }
-                    ast::FStringPartRef::FString(f_string) => {
-                        for literal in f_string.elements.literals() {
-                            if &**literal == "0.0.0.0" {
-                                checker
-                                    .report_diagnostic(HardcodedBindAllInterfaces, literal.range());
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        StringLike::Bytes(_) => (),
-        // TODO(dylan): decide whether to trigger here
-        StringLike::TString(_) => (),
-    }
+    });
 }

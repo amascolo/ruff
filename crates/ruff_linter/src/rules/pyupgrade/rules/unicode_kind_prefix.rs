@@ -42,7 +42,7 @@ impl AlwaysFixableViolation for UnicodeKindPrefix {
 
 /// UP025
 pub(crate) fn unicode_kind_prefix(checker: &Checker, string: &StringLiteral) {
-    if string.flags.prefix().is_unicode() {
+    if string.flags.prefix().is_unicode() && checker.has_literal_source_ranges() {
         let mut diagnostic = checker.report_diagnostic(UnicodeKindPrefix, string.range);
 
         let prefix_range = TextRange::at(string.start(), TextSize::new(1));

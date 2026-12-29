@@ -1084,3 +1084,18 @@ help: Rewrite as bytes literal
 ```
 
 <!-- fmt:on -->
+
+## Encoding in a quoted annotation
+
+Ruff cannot safely rewrite a literal whose escapes were already decoded.
+
+<!-- fmt:off -->
+
+```py
+# Données en été
+from typing import Annotated
+
+a: "Annotated[int, \"\\n\".encode()]"  # ok
+```
+
+<!-- fmt:on -->

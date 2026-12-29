@@ -108,3 +108,25 @@ Text that resembles a dictionary literal is not treated as an incomplete f-strin
 # 测试eval函数,eval()函数用来执行一个字符串表达式，并返t表达式的值。另外，可以讲字符串转换成列表或元组或字典
 a = "{1: 'a', 2: 'b'}"
 ```
+
+## Metadata in a quoted annotation
+
+The braces in nested metadata belong to the decoded annotation.
+
+```toml
+lint.preview = true
+target-version = "py315"
+lint.select = ["RUF027"]
+```
+
+<!-- fmt:off -->
+
+```py
+# Données en été
+from typing import Annotated
+
+x = 1
+a: "Annotated[int, \"{x}\"]"  # ok
+```
+
+<!-- fmt:on -->

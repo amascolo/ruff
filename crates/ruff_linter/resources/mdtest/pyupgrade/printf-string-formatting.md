@@ -1641,3 +1641,19 @@ pytest.param('"%8s" % (None,)', id="unsafe width-string conversion"),
 ```
 
 <!-- fmt:on -->
+
+## Formatting inside a quoted annotation
+
+The format string has no reliable source range for a rewrite.
+
+<!-- fmt:off -->
+
+```py
+# Données en été
+from typing import Annotated
+
+x = 1
+a: "Annotated[int, \"%s\" % x]"  # ok
+```
+
+<!-- fmt:on -->

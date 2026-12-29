@@ -1045,3 +1045,18 @@ help: Replace with raw string
 ```
 
 <!-- fmt:on -->
+
+## Regular expression in a quoted annotation
+
+The decoded pattern has no source offset where Ruff can insert a raw string prefix.
+
+<!-- fmt:off -->
+
+```py
+import re
+from typing import Annotated
+
+a: "Annotated[int, re.compile(\"x\")]"  # ok
+```
+
+<!-- fmt:on -->

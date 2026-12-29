@@ -39,7 +39,7 @@ pub enum AnnotationKind {
 
     /// The annotation is defined as part of a complex string literal, such as
     /// a literal containing an implicit concatenation or escaped characters,
-    /// e.g. `x: "List" "[int]" = []`. These are comparatively rare, but valid.
+    /// e.g. `x: "List" "[int]" = []`. This includes annotations nested inside such literals.
     Complex,
 }
 
@@ -56,18 +56,15 @@ pub fn parse_type_annotation(
     string_expr: &ExprStringLiteral,
     source: &str,
 ) -> AnnotationParseResult {
-    if let Some(string_literal) = string_expr.as_single_part_string() {
-        // Compare the raw contents (without quotes) of the expression with the parsed contents
-        // contained in the string literal.
-        if &source[string_literal.content_range()] == string_literal.as_str() {
-            parse_simple_type_annotation(string_literal, source)
-        } else {
-            // The raw contents of the string doesn't match the parsed content. This could be the
-            // case for annotations that contain escaped quotes.
-            parse_complex_type_annotation(string_expr)
-        }
+    if let Some(string_literal) = string_expr.as_single_part_string()
+        // Inside a complex annotation, the expression spans the outer string, but the
+        // shorter literal still has offsets relative to the decoded annotation.
+        && string_literal.range() == string_expr.range()
+        // Escapes can make the decoded value differ from the raw contents.
+        && &source[string_literal.content_range()] == string_literal.as_str()
+    {
+        parse_simple_type_annotation(string_literal, source)
     } else {
-        // String is implicitly concatenated.
         parse_complex_type_annotation(string_expr)
     }
 }

@@ -571,6 +571,12 @@ impl<'a> Checker<'a> {
         self.cell_offsets
     }
 
+    /// Returns whether string literal parts in the current expression have source offsets.
+    /// In complex annotations, their offsets refer to the decoded string instead.
+    pub(crate) const fn has_literal_source_ranges(&self) -> bool {
+        !self.semantic().in_complex_string_type_definition()
+    }
+
     /// Returns whether the given rule should be checked.
     #[inline]
     pub(crate) const fn is_rule_enabled(&self, rule: Rule) -> bool {

@@ -647,3 +647,19 @@ f"{str((
 ```
 
 <!-- fmt:on -->
+
+## Formatting inside a quoted annotation
+
+Ruff cannot safely rewrite the conversion inside a decoded annotation.
+
+<!-- fmt:off -->
+
+```py
+# Données en été
+from typing import Annotated
+
+x = 1
+a: "Annotated[int, f\"{str(x)}\"]"  # ok
+```
+
+<!-- fmt:on -->

@@ -85,8 +85,8 @@ impl AlwaysFixableViolation for PossiblyMissingFStringPrefix {
 pub(crate) fn possibly_missing_f_string_prefix(checker: &Checker, literal: &ast::StringLiteral) {
     let semantic = checker.semantic();
 
-    // fstrings are never correct as type definitions
-    if semantic.in_type_definition() {
+    // F-strings aren't types, and metadata inside complex annotations lacks source offsets.
+    if semantic.in_type_definition() || !checker.has_literal_source_ranges() {
         return;
     }
 

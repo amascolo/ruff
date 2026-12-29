@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use ruff_python_ast::{self as ast, Expr, StringFlags, StringLiteral};
+use ruff_python_ast::{self as ast, Expr};
 use ruff_python_literal::cformat::{CFormatPart, CFormatSpec, CFormatStrOrBytes, CFormatString};
 use ruff_text_size::Ranged;
 use rustc_hash::FxHashMap;
@@ -219,16 +219,12 @@ pub(crate) fn bad_string_format_type(
 ) {
     // Parse each string segment.
     let mut format_strings = vec![];
-    for StringLiteral {
-        value: _,
-        node_index: _,
-        range,
-        flags,
-    } in &format_string.value
-    {
-        let string = checker.locator().slice(range);
-        let string = &string
-            [usize::from(flags.opener_len())..(string.len() - usize::from(flags.closer_len()))];
+    for literal in &format_string.value {
+        let string = if checker.has_literal_source_ranges() {
+            checker.locator().slice(literal.content_range())
+        } else {
+            literal.as_str()
+        };
 
         // Parse the format string (e.g. `"%s"`) into a list of `PercentFormat`.
         if let Ok(format_string) = CFormatString::from_str(string) {

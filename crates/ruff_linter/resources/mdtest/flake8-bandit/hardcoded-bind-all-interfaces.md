@@ -112,3 +112,25 @@ t"0.0.0.0" t"0.0.0.0{expr}0.0.0.0" t"0.0.0.0{expr}0.0.0.0"
 ```
 
 <!-- fmt:on -->
+
+## F-strings in quoted annotations
+
+Ruff reports hardcoded values on the enclosing annotation when the f-string has no source range.
+
+```toml
+target-version = "py315"
+lint.select = ["S104", "S108"]
+```
+
+<!-- fmt:off -->
+
+```py
+# Données en été
+from typing import Annotated
+
+address: "Annotated[str, f\"0.0.0.0\"]"  # error: 10 [hardcoded-bind-all-interfaces]
+path: "Annotated[str, f\"/tmp/x\"]"  # error: 7 [hardcoded-temp-file]
+host: "Annotated[str, \"0.0.0.0\" f\"{port}\"]"  # error: 7 [hardcoded-bind-all-interfaces]
+```
+
+<!-- fmt:on -->

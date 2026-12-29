@@ -86,3 +86,33 @@ help: Rewrite as a dict literal
   |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Line break before the arguments
+
+<!-- fmt:off -->
+
+```py
+# snapshot: unnecessary-literal-dict
+value = (dict
+    ([(1, 2)])[1])
+```
+
+```snapshot
+error[C406]: Unnecessary list literal (rewrite as a dict literal)
+ --> src/mdtest_snippet.py:2:10
+  |
+2 |   value = (dict
+  |  __________^
+3 | |     ([(1, 2)])[1])
+  | |______________^
+help: Rewrite as a dict literal
+  |
+1 | # snapshot: unnecessary-literal-dict
+  - value = (dict
+  -     ([(1, 2)])[1])
+2 + value = ({1: 2}[1])
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

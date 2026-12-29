@@ -1,12 +1,12 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
-use ruff_python_ast::{self as ast, Expr};
+use ruff_python_ast::Expr;
 use ruff_text_size::Ranged;
 
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
 use crate::preview::is_reversed_sorted_split_enabled;
 use crate::rules::flake8_comprehensions::fixes;
-use crate::{AlwaysFixableViolation, Applicability, Fix};
+use crate::{AlwaysFixableViolation, Fix};
 
 /// ## What it does
 /// Checks for unnecessary `list()` calls around `sorted()`. In stable mode,
@@ -41,8 +41,8 @@ use crate::{AlwaysFixableViolation, Applicability, Fix};
 /// reverse sort, which will preserve the order of elements that compare as
 /// equal.
 ///
-/// The fix is marked as safe for `list()` cases, as removing `list()` around
-/// `sorted()` does not change the behavior.
+/// Removing `list()` around `sorted()` is safe unless the fix may remove comments.
+/// Removing `reversed()` can also remove comments.
 ///
 /// ## See also
 /// In [preview], this rule only checks for `list()` calls. See
@@ -89,6 +89,7 @@ impl AlwaysFixableViolation for UnnecessaryListCallAroundSorted {
 /// This fix is marked as unsafe because `reversed()` returns an iterator, while
 /// `sorted()` returns a list. In addition, `reverse=True` preserves the relative
 /// order of elements with equal sort keys, while `reversed()` reverses it.
+/// The fix can also remove comments.
 ///
 /// ## See also
 /// In stable mode, [`unnecessary-list-call-around-sorted`] (`C413`) covers this case.
@@ -116,10 +117,7 @@ pub(crate) fn unnecessary_call_around_sorted(
     outer_func: &Expr,
     args: &[Expr],
 ) {
-    let Some(Expr::Call(ast::ExprCall {
-        func: inner_func, ..
-    })) = args.first()
-    else {
+    let Some(Expr::Call(inner)) = args.first() else {
         return;
     };
     let semantic = checker.semantic();
@@ -129,7 +127,7 @@ pub(crate) fn unnecessary_call_around_sorted(
     let Some(unnecessary_function) = UnnecessaryFunction::try_from_str(outer_func_name) else {
         return;
     };
-    if !semantic.match_builtin_expr(inner_func, "sorted") {
+    if !semantic.match_builtin_expr(&inner.func, "sorted") {
         return;
     }
     let diagnostic = match unnecessary_function {
@@ -143,18 +141,29 @@ pub(crate) fn unnecessary_call_around_sorted(
         return;
     };
     diagnostic.try_set_fix(|| {
-        let edit =
-            fixes::fix_unnecessary_call_around_sorted(expr, checker.locator(), checker.stylist())?;
-        let applicability = match unnecessary_function {
-            UnnecessaryFunction::List => Applicability::Safe,
-            UnnecessaryFunction::Reversed => Applicability::Unsafe,
-        };
-        Ok(Fix::applicable_edit(edit, applicability))
+        let edit = fixes::fix_unnecessary_call_around_sorted(
+            expr,
+            inner,
+            unnecessary_function,
+            checker.locator(),
+            checker.stylist(),
+        )?;
+        if matches!(unnecessary_function, UnnecessaryFunction::List)
+            && checker
+                .comment_ranges()
+                .comments_in_range(expr.range())
+                .iter()
+                .all(|comment| inner.range().contains_range(*comment))
+        {
+            Ok(Fix::safe_edit(edit))
+        } else {
+            Ok(Fix::unsafe_edit(edit))
+        }
     });
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-enum UnnecessaryFunction {
+pub(crate) enum UnnecessaryFunction {
     List,
     Reversed,
 }

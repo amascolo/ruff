@@ -318,3 +318,33 @@ A generator with an unpacked tuple element is accepted ([#7455](https://github.c
 ```py
 dict((*v, k) for k, v in enumerate(calendar.month_abbr))
 ```
+
+## Line break before the arguments
+
+<!-- fmt:off -->
+
+```py
+# snapshot: unnecessary-generator-dict
+result = (dict
+    ((x, x) for x in items))
+```
+
+```snapshot
+error[C402]: Unnecessary generator (rewrite as a dict comprehension)
+ --> src/mdtest_snippet.py:2:11
+  |
+2 |   result = (dict
+  |  ___________^
+3 | |     ((x, x) for x in items))
+  | |___________________________^
+help: Rewrite as a dict comprehension
+  |
+1 | # snapshot: unnecessary-generator-dict
+  - result = (dict
+  -     ((x, x) for x in items))
+2 + result = ({x: x for x in items})
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

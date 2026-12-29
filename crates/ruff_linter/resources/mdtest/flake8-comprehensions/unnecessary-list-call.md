@@ -66,3 +66,33 @@ help: Remove outer `list()` call
   |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Line break before the arguments
+
+<!-- fmt:off -->
+
+```py
+# snapshot: unnecessary-list-call
+values = (list
+    ([x + 1 for x in items]))
+```
+
+```snapshot
+error[C411]: Unnecessary `list()` call (remove the outer call to `list()`)
+ --> src/mdtest_snippet.py:2:11
+  |
+2 |   values = (list
+  |  ___________^
+3 | |     ([x + 1 for x in items]))
+  | |____________________________^
+help: Remove outer `list()` call
+  |
+1 | # snapshot: unnecessary-list-call
+  - values = (list
+  -     ([x + 1 for x in items]))
+2 + values = ([x + 1 for x in items])
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

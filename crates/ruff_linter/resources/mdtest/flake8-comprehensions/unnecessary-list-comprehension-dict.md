@@ -230,3 +230,33 @@ note: This is an unsafe fix and may change runtime behavior
 ```
 
 <!-- fmt:on -->
+
+## Line break before the arguments
+
+<!-- fmt:off -->
+
+```py
+# snapshot: unnecessary-list-comprehension-dict
+f'{dict
+    ([(x, x) for x in items])}'
+```
+
+```snapshot
+error[C404]: Unnecessary list comprehension (rewrite as a dict comprehension)
+ --> src/mdtest_snippet.py:2:4
+  |
+2 |   f'{dict
+  |  ____^
+3 | |     ([(x, x) for x in items])}'
+  | |_____________________________^
+help: Rewrite as a dict comprehension
+  |
+1 | # snapshot: unnecessary-list-comprehension-dict
+  - f'{dict
+  -     ([(x, x) for x in items])}'
+2 + f'{ {x: x for x in items} }'
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

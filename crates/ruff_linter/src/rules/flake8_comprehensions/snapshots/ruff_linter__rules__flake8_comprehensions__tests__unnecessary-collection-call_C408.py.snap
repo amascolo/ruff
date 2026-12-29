@@ -623,10 +623,32 @@ C408 [*] Unnecessary `dict()` call (rewrite as a literal)
 47 | dict(𝕒=1, b=2)
 48 | dict(a=1, b=2)  # already NFKC-normalized: unchanged
    | ^^^^^^^^^^^^^^
+49 |
+50 | log(extra=dict
+   |
 help: Rewrite as a literal
    |
 47 | dict(𝕒=1, b=2)
    - dict(a=1, b=2)  # already NFKC-normalized: unchanged
 48 + {"a": 1, "b": 2}  # already NFKC-normalized: unchanged
+49 |
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+C408 [*] Unnecessary `dict()` call (rewrite as a literal)
+  --> C408.py:50:11
+   |
+48 |   dict(a=1, b=2)  # already NFKC-normalized: unchanged
+49 |
+50 |   log(extra=dict
+   |  ___________^
+51 | |     (name=username))
+   | |___________________^
+help: Rewrite as a literal
+   |
+49 |
+   - log(extra=dict
+   -     (name=username))
+50 + log(extra={"name": username})
    |
 note: This is an unsafe fix and may change runtime behavior

@@ -351,3 +351,192 @@ help: Remove unnecessary `reversed()` call
   |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Comments around the inner call
+
+```toml
+lint.select = ["C413"]
+```
+
+Removing `list` is unsafe when it would discard a comment outside the `sorted` call.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: unnecessary-list-call-around-sorted
+result = (list
+    (  # Keep duplicates.
+        sorted(items)
+    ))
+# snapshot: unnecessary-list-call-around-sorted
+list(sorted(items)  # Keep duplicates.
+)
+# snapshot: unnecessary-list-call-around-sorted
+list(sorted(
+    items  # Keep duplicates.
+))# Already sorted.
+```
+
+```snapshot
+error[C413]: Unnecessary `list()` call around `sorted()`
+ --> src/mdtest_snippet.py:2:11
+  |
+2 |   result = (list
+  |  ___________^
+3 | |     (  # Keep duplicates.
+4 | |         sorted(items)
+5 | |     ))
+  | |_____^
+help: Remove unnecessary `list()` call
+  |
+1 | # snapshot: unnecessary-list-call-around-sorted
+  - result = (list
+  -     (  # Keep duplicates.
+  -         sorted(items)
+  -     ))
+2 + result = (sorted(items))
+3 | # snapshot: unnecessary-list-call-around-sorted
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[C413]: Unnecessary `list()` call around `sorted()`
+ --> src/mdtest_snippet.py:7:1
+  |
+7 | / list(sorted(items)  # Keep duplicates.
+8 | | )
+  | |_^
+help: Remove unnecessary `list()` call
+  |
+6 | # snapshot: unnecessary-list-call-around-sorted
+  - list(sorted(items)  # Keep duplicates.
+  - )
+7 + sorted(items)
+8 | # snapshot: unnecessary-list-call-around-sorted
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[C413]: Unnecessary `list()` call around `sorted()`
+  --> src/mdtest_snippet.py:10:1
+   |
+10 | / list(sorted(
+11 | |     items  # Keep duplicates.
+12 | | ))# Already sorted.
+   | |__^
+help: Remove unnecessary `list()` call
+   |
+9  | # snapshot: unnecessary-list-call-around-sorted
+   - list(sorted(
+10 + sorted(
+11 |     items  # Keep duplicates.
+   - ))# Already sorted.
+12 + )# Already sorted.
+   |
+```
+
+<!-- fmt:on -->
+
+## Aliases and qualified names
+
+```toml
+lint.select = ["C413", "unnecessary-reversed-call-around-sorted"]
+lint.preview = true
+```
+
+<!-- fmt:off -->
+
+```py
+import builtins
+from builtins import list as collect
+
+# snapshot: unnecessary-list-call-around-sorted
+result = (collect
+    (sorted(items)))
+# snapshot: unnecessary-reversed-call-around-sorted
+result = (builtins.reversed
+    (sorted(items)))
+# snapshot: unnecessary-list-call-around-sorted
+result = builtins.list(builtins
+    .sorted(items))
+```
+
+```snapshot
+error[C413]: Unnecessary `list()` call around `sorted()`
+ --> src/mdtest_snippet.py:5:11
+  |
+5 |   result = (collect
+  |  ___________^
+6 | |     (sorted(items)))
+  | |___________________^
+help: Remove unnecessary `list()` call
+  |
+4 | # snapshot: unnecessary-list-call-around-sorted
+  - result = (collect
+  -     (sorted(items)))
+5 + result = (sorted(items))
+6 | # snapshot: unnecessary-reversed-call-around-sorted
+  |
+
+error[unnecessary-reversed-call-around-sorted]: Unnecessary `reversed()` call around `sorted()`
+ --> src/mdtest_snippet.py:8:11
+  |
+8 |   result = (builtins.reversed
+  |  ___________^
+9 | |     (sorted(items)))
+  | |___________________^
+help: Remove unnecessary `reversed()` call
+  |
+7 | # snapshot: unnecessary-reversed-call-around-sorted
+  - result = (builtins.reversed
+  -     (sorted(items)))
+8 + result = (sorted(items, reverse=True))
+9 | # snapshot: unnecessary-list-call-around-sorted
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[C413]: Unnecessary `list()` call around `sorted()`
+  --> src/mdtest_snippet.py:11:10
+   |
+11 |   result = builtins.list(builtins
+   |  __________^
+12 | |     .sorted(items))
+   | |___________________^
+help: Remove unnecessary `list()` call
+   |
+10 | # snapshot: unnecessary-list-call-around-sorted
+   - result = builtins.list(builtins
+11 + result = (builtins
+12 |     .sorted(items))
+   |
+```
+
+<!-- fmt:on -->
+
+## Parenthesized callee next to a keyword
+
+```toml
+lint.select = ["C413"]
+```
+
+<!-- fmt:off -->
+
+```py
+def order(items):
+    # snapshot: unnecessary-list-call-around-sorted
+    return(list)(sorted(items))
+```
+
+```snapshot
+error[C413]: Unnecessary `list()` call around `sorted()`
+ --> src/mdtest_snippet.py:3:11
+  |
+3 |     return(list)(sorted(items))
+  |           ^^^^^^^^^^^^^^^^^^^^^
+help: Remove unnecessary `list()` call
+  |
+2 |     # snapshot: unnecessary-list-call-around-sorted
+  -     return(list)(sorted(items))
+3 +     return sorted(items)
+  |
+```
+
+<!-- fmt:on -->

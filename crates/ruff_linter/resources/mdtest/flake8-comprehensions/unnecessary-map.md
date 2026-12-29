@@ -499,3 +499,33 @@ list(map(lambda x: x + 10, (a := [])))
 set(map(lambda x: x + 10, (a := [])))
 dict(map(lambda x: (x, 10), (a := [])))
 ```
+
+## Line break before the arguments
+
+<!-- fmt:off -->
+
+```py
+# snapshot: unnecessary-map
+values = (map
+    (lambda x: x + 1, items))
+```
+
+```snapshot
+error[C417]: Unnecessary `map()` usage (rewrite using a generator expression)
+ --> src/mdtest_snippet.py:2:11
+  |
+2 |   values = (map
+  |  ___________^
+3 | |     (lambda x: x + 1, items))
+  | |____________________________^
+help: Replace `map()` with a generator expression
+  |
+1 | # snapshot: unnecessary-map
+  - values = (map
+  -     (lambda x: x + 1, items))
+2 + values = ((x + 1 for x in items))
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

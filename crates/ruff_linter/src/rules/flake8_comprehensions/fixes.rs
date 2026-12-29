@@ -13,6 +13,7 @@ use libcst_native::{
 use ruff_python_ast::{self as ast, Expr, ExprCall};
 use ruff_python_codegen::Stylist;
 use ruff_python_semantic::SemanticModel;
+use ruff_source_file::LineRanges;
 use ruff_text_size::{Ranged, TextRange};
 use unicode_normalization::UnicodeNormalization;
 
@@ -20,7 +21,7 @@ use crate::Locator;
 use crate::cst::helpers::{negate, space};
 use crate::fix::codemods::CodegenStylist;
 use crate::fix::edits::pad;
-use crate::rules::flake8_comprehensions::rules::ObjectType;
+use crate::rules::flake8_comprehensions::rules::{ObjectType, UnnecessaryFunction};
 use crate::{Edit, Fix};
 use crate::{
     checkers::ast::Checker,
@@ -30,14 +31,25 @@ use crate::{
     },
 };
 
+/// Parse a call wrapped in one extra pair of parentheses for implicit line joining.
+/// Remove them before rewriting, since replacing the entire call can discard its delimiters.
+fn parse_parenthesized_call(source: &str) -> Result<Expression<'_>> {
+    let mut expression = match_expression(source)?;
+    let call = match_call_mut(&mut expression)?;
+    if call.lpar.pop().is_none() || call.rpar.pop().is_none() {
+        bail!("Expected a parenthesized call");
+    }
+    Ok(expression)
+}
+
 /// (C402) Convert `dict((x, x) for x in range(3))` to `{x: x for x in
 /// range(3)}`.
 pub(crate) fn fix_unnecessary_generator_dict(expr: &Expr, checker: &Checker) -> Result<Edit> {
     let locator = checker.locator();
     let stylist = checker.stylist();
 
-    let module_text = locator.slice(expr);
-    let mut tree = match_expression(module_text)?;
+    let source = format!("({})", locator.slice(expr));
+    let mut tree = parse_parenthesized_call(&source)?;
     let call = match_call_mut(&mut tree)?;
     let arg = match_arg(call)?;
 
@@ -98,8 +110,8 @@ pub(crate) fn fix_unnecessary_list_comprehension_dict(
     let locator = checker.locator();
     let stylist = checker.stylist();
 
-    let module_text = locator.slice(expr);
-    let mut tree = match_expression(module_text)?;
+    let source = format!("({})", locator.slice(expr));
+    let mut tree = parse_parenthesized_call(&source)?;
     let call = match_call_mut(&mut tree)?;
     let arg = match_arg(call)?;
 
@@ -158,8 +170,8 @@ pub(crate) fn fix_unnecessary_literal_dict(expr: &Expr, checker: &Checker) -> Re
     let stylist = checker.stylist();
 
     // Expr(Call(List|Tuple)))) -> Expr(Dict)))
-    let module_text = locator.slice(expr);
-    let mut tree = match_expression(module_text)?;
+    let source = format!("({})", locator.slice(expr));
+    let mut tree = parse_parenthesized_call(&source)?;
     let call = match_call_mut(&mut tree)?;
     let arg = match_arg(call)?;
 
@@ -229,8 +241,8 @@ pub(crate) fn fix_unnecessary_collection_call(
     let stylist = checker.stylist();
 
     // Expr(Call("dict")))) -> Expr(Dict)
-    let module_text = locator.slice(expr);
-    let mut tree = match_expression(module_text)?;
+    let source = format!("({})", locator.slice(expr));
+    let mut tree = parse_parenthesized_call(&source)?;
     let call = match_call(&tree)?;
 
     // Arena allocator used to create formatted strings of sufficient lifetime,
@@ -399,8 +411,8 @@ pub(crate) fn fix_unnecessary_list_call(
     stylist: &Stylist,
 ) -> Result<Edit> {
     // Expr(Call(List|Tuple)))) -> Expr(List|Tuple)))
-    let module_text = locator.slice(expr);
-    let mut tree = match_expression(module_text)?;
+    let source = format!("({})", locator.slice(expr));
+    let mut tree = parse_parenthesized_call(&source)?;
     let call = match_call_mut(&mut tree)?;
     let arg = match_arg(call)?;
 
@@ -417,11 +429,13 @@ pub(crate) fn fix_unnecessary_list_call(
 /// reverse=True)`.
 pub(crate) fn fix_unnecessary_call_around_sorted(
     expr: &Expr,
+    inner: &ExprCall,
+    function: UnnecessaryFunction,
     locator: &Locator,
     stylist: &Stylist,
 ) -> Result<Edit> {
-    let module_text = locator.slice(expr);
-    let mut tree = match_expression(module_text)?;
+    let source = format!("({})", locator.slice(expr));
+    let mut tree = parse_parenthesized_call(&source)?;
     let outer_call = match_call_mut(&mut tree)?;
     let inner_call = match &outer_call.args[..] {
         [arg] => match_call(&arg.value)?,
@@ -430,18 +444,14 @@ pub(crate) fn fix_unnecessary_call_around_sorted(
         }
     };
 
-    let inner_needs_parens = matches!(
-        inner_call.whitespace_after_func,
-        ParenthesizableWhitespace::ParenthesizedWhitespace(_)
-    );
+    let inner_needs_parens = inner_call.lpar.is_empty()
+        && locator.contains_line_break(TextRange::new(inner.start(), inner.arguments.start()));
 
-    if let Expression::Name(outer_name) = &*outer_call.func {
-        if outer_name.value == "list" {
+    match function {
+        UnnecessaryFunction::List => {
             tree = Expression::Call(Box::new((*inner_call).clone()));
-            if inner_needs_parens {
-                tree = tree.with_parens(LeftParen::default(), RightParen::default());
-            }
-        } else {
+        }
+        UnnecessaryFunction::Reversed => {
             // If the `reverse` argument is used...
             let args = if inner_call.args.iter().any(|arg| {
                 matches!(
@@ -525,14 +535,14 @@ pub(crate) fn fix_unnecessary_call_around_sorted(
                 whitespace_after_func: inner_call.whitespace_after_func.clone(),
                 whitespace_before_args: inner_call.whitespace_before_args.clone(),
             }));
-            if inner_needs_parens {
-                tree = tree.with_parens(LeftParen::default(), RightParen::default());
-            }
         }
+    }
+    if inner_needs_parens {
+        tree = tree.with_parens(LeftParen::default(), RightParen::default());
     }
 
     Ok(Edit::range_replacement(
-        tree.codegen_stylist(stylist),
+        pad(tree.codegen_stylist(stylist), expr.range(), locator),
         expr.range(),
     ))
 }
@@ -543,8 +553,8 @@ pub(crate) fn fix_unnecessary_double_cast_or_process(
     locator: &Locator,
     stylist: &Stylist,
 ) -> Result<Edit> {
-    let module_text = locator.slice(expr);
-    let mut tree = match_expression(module_text)?;
+    let source = format!("({})", locator.slice(expr));
+    let mut tree = parse_parenthesized_call(&source)?;
     let outer_call = match_call_mut(&mut tree)?;
 
     outer_call.args = match outer_call.args.split_first() {
@@ -669,8 +679,8 @@ pub(crate) fn fix_unnecessary_map(
     locator: &Locator,
     stylist: &Stylist,
 ) -> Result<Edit> {
-    let module_text = locator.slice(call_ast_node);
-    let mut tree = match_expression(module_text)?;
+    let source = format!("({})", locator.slice(call_ast_node));
+    let mut tree = parse_parenthesized_call(&source)?;
     let call = match_call_mut(&mut tree)?;
 
     let (lambda, iter) = match call.args.as_slice() {
@@ -824,8 +834,8 @@ pub(crate) fn fix_unnecessary_comprehension_in_call(
     stylist: &Stylist,
 ) -> Result<Fix> {
     // Expr(ListComp) -> Expr(GeneratorExp)
-    let module_text = locator.slice(expr);
-    let mut tree = match_expression(module_text)?;
+    let source = format!("({})", locator.slice(expr));
+    let mut tree = parse_parenthesized_call(&source)?;
     let call = match_call_mut(&mut tree)?;
 
     let (whitespace_after, whitespace_before, elt, for_in, lpar, rpar) = match &call.args[0].value {

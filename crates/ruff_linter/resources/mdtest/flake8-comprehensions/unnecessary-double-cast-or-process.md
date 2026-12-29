@@ -495,3 +495,32 @@ help: Remove the inner `list()` call
    |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Line break before the arguments
+
+<!-- fmt:off -->
+
+```py
+# snapshot: unnecessary-double-cast-or-process
+result = (set  # Ignore ordering.
+    (sorted(items)))
+```
+
+```snapshot
+error[C414]: Unnecessary `sorted()` call within `set()`
+ --> src/mdtest_snippet.py:2:11
+  |
+2 |   result = (set  # Ignore ordering.
+  |  ___________^
+3 | |     (sorted(items)))
+  | |___________________^
+help: Remove the inner `sorted()` call
+  |
+2 | result = (set  # Ignore ordering.
+  -     (sorted(items)))
+3 +     (items))
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

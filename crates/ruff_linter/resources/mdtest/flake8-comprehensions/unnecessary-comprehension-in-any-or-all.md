@@ -302,3 +302,29 @@ async def test() -> None:
 
     assert all([v async for v in async_gen()])  # OK
 ```
+
+## Line break before the arguments
+
+<!-- fmt:off -->
+
+```py
+result = (any
+    ([x > 0 for x in items]))  # snapshot: unnecessary-comprehension-in-any-or-all
+```
+
+```snapshot
+error[C419]: Unnecessary list comprehension
+ --> src/mdtest_snippet.py:2:6
+  |
+2 |     ([x > 0 for x in items]))  # snapshot: unnecessary-comprehension-in-any-or-all
+  |      ^^^^^^^^^^^^^^^^^^^^^^
+help: Remove unnecessary comprehension
+  |
+1 | result = (any
+  -     ([x > 0 for x in items]))  # snapshot: unnecessary-comprehension-in-any-or-all
+2 +     (x > 0 for x in items))  # snapshot: unnecessary-comprehension-in-any-or-all
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

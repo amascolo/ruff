@@ -2,7 +2,6 @@ use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::{self as ast, comparable::ComparableExpr};
 use ruff_text_size::{Ranged, TextSize};
 
-use crate::Locator;
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
 use crate::fix::snippet::SourceCodeSnippet;
@@ -99,30 +98,22 @@ pub(crate) fn redundant_final_literal(checker: &Checker, ann_assign: &ast::StmtA
         return;
     }
 
+    let literal_source = checker.locator().slice(literal.range());
     let mut diagnostic = checker.report_diagnostic(
         RedundantFinalLiteral {
-            literal: SourceCodeSnippet::from_str(checker.locator().slice(literal.range())),
+            literal: SourceCodeSnippet::from_str(literal_source),
         },
         ann_assign.range(),
     );
 
     // The literal value and the assignment value being different doesn't make sense, so we skip
     // fixing in that case.
-    if let Some(assign_value) = assign_value.as_ref() {
-        if ComparableExpr::from(assign_value) == ComparableExpr::from(literal) {
-            diagnostic.set_fix(generate_fix(annotation, None, checker.locator()));
-        }
-    } else {
-        diagnostic.set_fix(generate_fix(annotation, Some(literal), checker.locator()));
+    if let Some(assign_value) = assign_value.as_ref()
+        && ComparableExpr::from(assign_value) != ComparableExpr::from(literal)
+    {
+        return;
     }
-}
 
-/// Generate a fix to convert a `Final[Literal[...]]` annotation to a `Final` annotation.
-fn generate_fix(
-    annotation: &ast::ExprSubscript,
-    literal: Option<&ast::Expr>,
-    locator: &Locator,
-) -> Fix {
     // Remove the `Literal[...]` part from `Final[Literal[...]]`.
     let deletion = Edit::range_deletion(
         annotation
@@ -132,19 +123,9 @@ fn generate_fix(
             .add_end(TextSize::new(1)),
     );
 
-    // If a literal was provided, insert an assignment.
-    //
-    // For example, change `x: Final[Literal[42]]` to `x: Final = 42`.
-    if let Some(literal) = literal {
-        let assignment = Edit::insertion(
-            format!(
-                " = {literal_source}",
-                literal_source = locator.slice(literal)
-            ),
-            annotation.end(),
-        );
-        Fix::safe_edits(deletion, std::iter::once(assignment))
-    } else {
-        Fix::safe_edit(deletion)
-    }
+    // The statement range includes any parentheses around the annotation.
+    let assignment = assign_value
+        .is_none()
+        .then(|| Edit::insertion(format!(" = {literal_source}"), ann_assign.end()));
+    diagnostic.set_fix(Fix::safe_edits(deletion, assignment));
 }

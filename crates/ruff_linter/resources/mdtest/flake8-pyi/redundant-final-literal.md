@@ -116,6 +116,37 @@ PLATFORMS: Final[set[PlatformName]] = {"linux", "macos", "windows"}  # No issue 
 foo: Final[{1, 2, 3}] = {1, 2, 3}  # No issue here
 ```
 
+## Parenthesized annotations
+
+Ruff inserts the initializer after the closing parenthesis of the annotation.
+
+<!-- fmt:off -->
+
+```pyi
+from typing import Final, Literal
+
+# snapshot: redundant-final-literal
+x: (\
+    Final[Literal[123]])  # PYI064
+```
+
+```snapshot
+error[PYI064]: `Final[Literal[123]]` can be replaced with a bare `Final`
+ --> src/mdtest_snippet.pyi:4:1
+  |
+4 | / x: (\
+5 | |     Final[Literal[123]])  # PYI064
+  | |________________________^
+help: Replace with `Final`
+  |
+4 | x: (\
+  -     Final[Literal[123]])  # PYI064
+5 +     Final) = 123  # PYI064
+  |
+```
+
+<!-- fmt:on -->
+
 ## Final literal values in Python source
 
 The safe fix preserves the literal value when simplifying a redundant annotation, including a

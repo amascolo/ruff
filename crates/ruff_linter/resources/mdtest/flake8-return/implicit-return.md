@@ -934,3 +934,46 @@ note: This is an unsafe fix and may change runtime behavior
 ```
 
 <!-- fmt:on -->
+
+## Final statement after a semicolon
+
+The new return uses the function body's indentation even when the last statement shares a line
+with another statement. A backslash in a trailing comment doesn't continue the line.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: implicit-return
+def func():
+    with x:
+        return 1
+    i = 1; pass  # trailing comment \
+```
+
+```snapshot
+error[RET503]: Missing explicit `return` at the end of function able to return non-`None` value
+ --> src/mdtest_snippet.py:2:1
+  |
+2 | / def func():
+3 | |     with x:
+4 | |         return 1
+5 | |     i = 1; pass  # trailing comment \
+  | |_______________^
+help: Add explicit `return` statement
+  |
+5 |     i = 1; pass  # trailing comment \
+6 +     return None
+7 | def inline(): return 1; pass  # ok
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+In an inline function body, a return is unconditional even when a statement follows it.
+
+```py
+def inline(): return 1; pass  # ok
+def continued(): return 1; \
+    pass  # ok
+```
+
+<!-- fmt:on -->

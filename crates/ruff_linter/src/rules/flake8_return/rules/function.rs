@@ -472,20 +472,6 @@ fn is_noreturn_func(func: &Expr, semantic: &SemanticModel) -> bool {
         || semantic.match_typing_qualified_name(&qualified_name, "Never")
 }
 
-fn add_return_none(checker: &Checker, stmt: &Stmt, range: TextRange) {
-    let mut diagnostic = checker.report_diagnostic(ImplicitReturn, range);
-    if let Some(indent) = indentation(checker.source(), stmt) {
-        let mut content = String::new();
-        content.push_str(checker.stylist().line_ending().as_str());
-        content.push_str(indent);
-        content.push_str("return None");
-        diagnostic.set_fix(Fix::unsafe_edit(Edit::insertion(
-            content,
-            end_of_last_statement(stmt, checker.locator()),
-        )));
-    }
-}
-
 fn has_implicit_return(checker: &Checker, stmt: &Stmt) -> bool {
     match stmt {
         Stmt::If(ast::StmtIf {
@@ -548,8 +534,19 @@ fn has_implicit_return(checker: &Checker, stmt: &Stmt) -> bool {
 
 /// RET503
 fn implicit_return(checker: &Checker, function_def: &ast::StmtFunctionDef, stmt: &Stmt) {
-    if has_implicit_return(checker, stmt) {
-        add_return_none(checker, stmt, function_def.range());
+    // Inline suites contain only simple statements, so any return is unconditional.
+    if has_implicit_return(checker, stmt)
+        && let Some(first) = function_def.body.first()
+        && let Some(indent) = checker.tokens().before(first.start()).last()
+        && indent.kind() == TokenKind::Indent
+    {
+        let mut diagnostic = checker.report_diagnostic(ImplicitReturn, function_def.range());
+        let newline = checker.stylist().line_ending().as_str();
+        let indent = checker.locator().slice(indent);
+        diagnostic.set_fix(Fix::unsafe_edit(Edit::insertion(
+            format!("{newline}{indent}return None"),
+            end_of_last_statement(stmt, checker.locator()),
+        )));
     }
 }
 

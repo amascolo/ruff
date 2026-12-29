@@ -1664,7 +1664,10 @@ pub fn pep_604_union(elts: &[Expr]) -> Expr {
             node_index: AtomicNodeIndex::NONE,
             parenthesized: true,
         }),
-        [Expr::Tuple(ast::ExprTuple { elts, .. })] => pep_604_union(elts),
+        // A starred expression cannot stand alone as an operand of `|`.
+        [Expr::Tuple(tuple)] if !tuple.iter().any(Expr::is_starred_expr) => {
+            pep_604_union(&tuple.elts)
+        }
         [elt] => elt.clone(),
         [rest @ .., elt] => Expr::BinOp(ast::ExprBinOp {
             left: Box::new(pep_604_union(rest)),

@@ -586,3 +586,28 @@ help: Replace with a single `Literal`
    |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Starred tuple operands
+
+Combining literals keeps the starred expression inside its tuple.
+
+```pyi
+from typing import Literal
+
+# snapshot: unnecessary-literal-union
+field: Literal[1] | Literal[2] | (*types,)
+```
+
+```snapshot
+error[PYI030]: Multiple literal members in a union. Use a single literal, e.g. `Literal[1, 2]`
+ --> src/mdtest_snippet.pyi:4:8
+  |
+4 | field: Literal[1] | Literal[2] | (*types,)
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with a single `Literal`
+  |
+3 | # snapshot: unnecessary-literal-union
+  - field: Literal[1] | Literal[2] | (*types,)
+4 + field: Literal[1, 2] | (*types,)
+  |
+```

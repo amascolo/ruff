@@ -346,3 +346,45 @@ def good_func4(arg: U[None]): ...
 
 def good_func5(arg: U[int]): ...
 ```
+
+## Starred tuple operands
+
+Moving `None` preserves the tuple in both annotations and runtime type aliases.
+
+```py
+from typing import TypeAlias
+
+# snapshot: none-not-at-end-of-union
+def func(arg: None | (*types,) = None): ...
+
+# snapshot: none-not-at-end-of-union
+Alias: TypeAlias = None | str | (*types,) | bool
+```
+
+```snapshot
+error[RUF036]: `None` not at the end of the type union.
+ --> src/mdtest_snippet.py:4:15
+  |
+4 | def func(arg: None | (*types,) = None): ...
+  |               ^^^^^^^^^^^^^^^^
+help: Move `None` to the end of the type union
+  |
+3 | # snapshot: none-not-at-end-of-union
+  - def func(arg: None | (*types,) = None): ...
+4 + def func(arg: (*types,) | None = None): ...
+5 |
+  |
+
+error[RUF036]: `None` not at the end of the type union.
+ --> src/mdtest_snippet.py:7:20
+  |
+7 | Alias: TypeAlias = None | str | (*types,) | bool
+  |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Move `None` to the end of the type union
+  |
+6 | # snapshot: none-not-at-end-of-union
+  - Alias: TypeAlias = None | str | (*types,) | bool
+7 + Alias: TypeAlias = str | (*types,) | bool | None
+  |
+note: This is an unsafe fix and may change runtime behavior
+```

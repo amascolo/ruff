@@ -1,4 +1,5 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
+use ruff_python_ast::helpers::any_over_expr;
 use ruff_python_ast::{Expr, Stmt, StmtFor};
 use ruff_python_semantic::analyze::typing;
 
@@ -113,6 +114,11 @@ pub(crate) fn for_loop_set_mutations(checker: &Checker, for_stmt: &StmtFor) {
             )
         }
         (for_target, arg) => {
+            // Python forbids assignment expressions anywhere in a comprehension iterable.
+            if any_over_expr(&for_stmt.iter, Expr::is_named_expr) {
+                return;
+            }
+
             let arg_content = match arg {
                 Expr::Generator(generator) if !generator.parenthesized => {
                     format!("({})", locator.slice(arg))

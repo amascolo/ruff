@@ -613,3 +613,51 @@ help: Replace with `f.writelines`
 185 +         f.writelines(f"{line}" for line in ((1,) if True else (2,)))
     |
 ```
+
+## Assignment expressions in the iterable
+
+An iterable containing an assignment expression can be passed directly to `writelines`, but Python
+forbids it in a generator expression.
+
+```py
+def save(text):
+    with open("file", "w") as f:
+        # ok
+        for line in (lines := text.splitlines(keepends=True)):
+            f.write(line.upper())
+    return len(lines)
+
+
+def save_sorted(text):
+    with open("file", "w") as f:
+        # ok
+        for line in sorted(lines := text.splitlines(keepends=True)):
+            f.write(line.upper())
+    return len(lines)
+```
+
+```py
+def copy(text):
+    with open("file", "w") as f:
+        # snapshot: for-loop-writes
+        for line in (lines := text.splitlines(keepends=True)):
+            f.write(line)
+    return len(lines)
+```
+
+```snapshot
+error[FURB122]: Use of `f.write` in a for loop
+  --> src/mdtest_snippet.py:18:9
+   |
+18 | /         for line in (lines := text.splitlines(keepends=True)):
+19 | |             f.write(line)
+   | |_________________________^
+help: Replace with `f.writelines`
+   |
+17 |         # snapshot: for-loop-writes
+   -         for line in (lines := text.splitlines(keepends=True)):
+   -             f.write(line)
+18 +         f.writelines((lines := text.splitlines(keepends=True)))
+19 |     return len(lines)
+   |
+```

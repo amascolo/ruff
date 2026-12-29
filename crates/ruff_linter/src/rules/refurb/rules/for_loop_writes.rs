@@ -1,4 +1,5 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
+use ruff_python_ast::helpers::any_over_expr;
 use ruff_python_ast::{Expr, ExprList, ExprName, ExprTuple, Stmt, StmtFor};
 use ruff_python_semantic::analyze::typing;
 use ruff_python_semantic::{Binding, ScopeId, SemanticModel, TypingOnlyBindingsStatus};
@@ -196,6 +197,11 @@ fn for_loop_writes(
             )
         }
         (for_target, write_arg) => {
+            // Python forbids assignment expressions anywhere in a comprehension iterable.
+            if any_over_expr(&for_stmt.iter, Expr::is_named_expr) {
+                return;
+            }
+
             format!(
                 "{}.writelines({} for {} in {})",
                 locator.slice(io_object_name),

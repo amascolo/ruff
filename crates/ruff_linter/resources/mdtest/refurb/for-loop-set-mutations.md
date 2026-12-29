@@ -534,3 +534,41 @@ help: Replace with `.update()`
 96 + s.update((c for c in x) for x in ("abc", "def"))
    |
 ```
+
+## Assignment expressions in the iterable
+
+Python forbids even nested assignment expressions in a generator iterable. The rule can still
+pass an iterable containing an assignment expression directly to `update`.
+
+```py
+s = set()
+# ok
+for word in (words := input().split()):
+    s.add(word.lower())
+
+# ok
+for word in (text := input()).split():
+    s.discard(word.lower())
+```
+
+```py
+# snapshot: for-loop-set-mutations
+for word in (words := input().split()):
+    s.add(word)
+```
+
+```snapshot
+error[FURB142]: Use of `set.add()` in a for loop
+  --> src/mdtest_snippet.py:10:1
+   |
+10 | / for word in (words := input().split()):
+11 | |     s.add(word)
+   | |_______________^
+help: Replace with `.update()`
+   |
+9  | # snapshot: for-loop-set-mutations
+   - for word in (words := input().split()):
+   -     s.add(word)
+10 + s.update((words := input().split()))
+   |
+```

@@ -1,11 +1,11 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::{Expr, ExprCall};
 use ruff_python_semantic::Modules;
-use ruff_text_size::{Ranged, TextRange};
+use ruff_text_size::Ranged;
 
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
-use crate::fix::edits::pad;
+use crate::fix::edits::pad_start;
 use crate::rules::flake8_async::helpers::MethodName;
 use crate::{Edit, Fix, FixAvailability, Violation};
 
@@ -80,24 +80,32 @@ pub(crate) fn trio_call_not_awaited(checker: &Checker, call: &ExprCall) {
         return;
     }
 
-    if checker
-        .semantic()
-        .current_expression_parent()
-        .is_some_and(Expr::is_await_expr)
-    {
+    let parent = checker.semantic().current_expression_parent();
+    if parent.is_some_and(Expr::is_await_expr) {
         return;
     }
 
     let mut diagnostic =
         checker.report_diagnostic(TrioCallNotAwaited { method_name }, call.range());
     if checker.semantic().in_async_context() {
-        diagnostic.set_fix(Fix::unsafe_edit(Edit::insertion(
-            pad(
-                "await".to_string(),
-                TextRange::new(call.func.start(), call.func.start()),
-                checker.locator(),
-            ),
-            call.func.start(),
-        )));
+        // A shared start means the call is the unparenthesized base of the chain.
+        let fix = if parent.is_some_and(|parent| {
+            parent.start() == call.start()
+                && matches!(
+                    parent,
+                    Expr::Attribute(_) | Expr::Subscript(_) | Expr::Call(_)
+                )
+        }) {
+            Fix::unsafe_edits(
+                Edit::insertion("(await ".to_string(), call.start()),
+                [Edit::insertion(")".to_string(), call.end())],
+            )
+        } else {
+            Fix::unsafe_edit(Edit::insertion(
+                pad_start("await ".to_string(), call.start(), checker.locator()),
+                call.start(),
+            ))
+        };
+        diagnostic.set_fix(fix);
     }
 }

@@ -193,3 +193,83 @@ error[ASYNC105]: Call to `trio.open_file` is not immediately awaited
     |     ^^^^^^^^^^^^^^^^^^^
 help: Add `await`
 ```
+
+## Chained calls
+
+The fix awaits the Trio call before accessing an attribute, indexing, or calling its result.
+
+```py
+import trio
+
+
+async def func():
+    # snapshot: trio-call-not-awaited
+    await trio.open_file(  # Keep this comment.
+        "data.txt"
+    ).read()
+
+    trio.open_tcp_listeners(8000)[0]  # error: [trio-call-not-awaited]
+    trio.lowlevel.wait_task_rescheduled(abort_fn)()  # error: [trio-call-not-awaited]
+
+    # snapshot: trio-call-not-awaited
+    (trio.run_process(cmd)).returncode
+```
+
+```snapshot
+error[ASYNC105]: Call to `trio.open_file` is not immediately awaited
+ --> src/mdtest_snippet.py:6:11
+  |
+6 |       await trio.open_file(  # Keep this comment.
+  |  ___________^
+7 | |         "data.txt"
+8 | |     ).read()
+  | |_____^
+help: Add `await`
+  |
+5 |     # snapshot: trio-call-not-awaited
+  -     await trio.open_file(  # Keep this comment.
+6 +     await (await trio.open_file(  # Keep this comment.
+7 |         "data.txt"
+  -     ).read()
+8 +     )).read()
+9 |
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[ASYNC105]: Call to `trio.run_process` is not immediately awaited
+  --> src/mdtest_snippet.py:14:6
+   |
+14 |     (trio.run_process(cmd)).returncode
+   |      ^^^^^^^^^^^^^^^^^^^^^
+help: Add `await`
+   |
+13 |     # snapshot: trio-call-not-awaited
+   -     (trio.run_process(cmd)).returncode
+14 +     (await trio.run_process(cmd)).returncode
+15 | async def func():
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+When the callee is parenthesized, `await` goes before its opening parenthesis.
+
+```py
+async def func():
+    # snapshot: trio-call-not-awaited
+    consume((trio.open_file)("data.txt"))
+```
+
+```snapshot
+error[ASYNC105]: Call to `trio.open_file` is not immediately awaited
+  --> src/mdtest_snippet.py:17:13
+   |
+17 |     consume((trio.open_file)("data.txt"))
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Add `await`
+   |
+16 |     # snapshot: trio-call-not-awaited
+   -     consume((trio.open_file)("data.txt"))
+17 +     consume(await (trio.open_file)("data.txt"))
+   |
+note: This is an unsafe fix and may change runtime behavior
+```

@@ -1,12 +1,12 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
-use ruff_python_ast::{self as ast, comparable::ComparableExpr};
-use ruff_text_size::{Ranged, TextSize};
+use ruff_python_ast::{self as ast, comparable::ComparableExpr, token::parenthesized_range};
+use ruff_source_file::LineRanges;
+use ruff_text_size::{Ranged, TextRange};
 
-use crate::Locator;
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
 use crate::fix::snippet::SourceCodeSnippet;
-use crate::{Edit, Fix, FixAvailability, Violation};
+use crate::{Applicability, Edit, Fix, FixAvailability, Violation};
 
 /// ## What it does
 /// Checks for redundant `Final[Literal[...]]` annotations.
@@ -34,6 +34,9 @@ use crate::{Edit, Fix, FixAvailability, Violation};
 /// x: Final = 42
 /// y: Final = 42
 /// ```
+///
+/// ## Fix safety
+/// The fix is marked as unsafe if removing the subscript would delete comments.
 #[derive(ViolationMetadata)]
 #[violation_metadata(stable_since = "0.8.0", category = Category::Complexity)]
 pub(crate) struct RedundantFinalLiteral {
@@ -87,64 +90,59 @@ pub(crate) fn redundant_final_literal(checker: &Checker, ann_assign: &ast::StmtA
     }
 
     // Discards tuples like `Literal[1, 2, 3]` and complex literals like `Literal[{1, 2}]`.
-    if !matches!(
-        &**literal,
-        ast::Expr::StringLiteral(_)
-            | ast::Expr::BytesLiteral(_)
-            | ast::Expr::NumberLiteral(_)
-            | ast::Expr::BooleanLiteral(_)
-            | ast::Expr::NoneLiteral(_)
-            | ast::Expr::EllipsisLiteral(_)
-    ) {
+    let Some(literal_value) = literal.as_literal_expr() else {
         return;
-    }
+    };
 
+    let literal_source = checker.locator().slice(literal_value);
     let mut diagnostic = checker.report_diagnostic(
         RedundantFinalLiteral {
-            literal: SourceCodeSnippet::from_str(checker.locator().slice(literal.range())),
+            literal: SourceCodeSnippet::from_str(literal_source),
         },
         ann_assign.range(),
     );
 
     // The literal value and the assignment value being different doesn't make sense, so we skip
     // fixing in that case.
-    if let Some(assign_value) = assign_value.as_ref() {
-        if ComparableExpr::from(assign_value) == ComparableExpr::from(literal) {
-            diagnostic.set_fix(generate_fix(annotation, None, checker.locator()));
-        }
-    } else {
-        diagnostic.set_fix(generate_fix(annotation, Some(literal), checker.locator()));
+    if let Some(assign_value) = assign_value
+        && ComparableExpr::from(assign_value) != ComparableExpr::from(literal)
+    {
+        return;
     }
-}
 
-/// Generate a fix to convert a `Final[Literal[...]]` annotation to a `Final` annotation.
-fn generate_fix(
-    annotation: &ast::ExprSubscript,
-    literal: Option<&ast::Expr>,
-    locator: &Locator,
-) -> Fix {
-    // Remove the `Literal[...]` part from `Final[Literal[...]]`.
-    let deletion = Edit::range_deletion(
-        annotation
-            .slice
-            .range()
-            .sub_start(TextSize::new(1))
-            .add_end(TextSize::new(1)),
-    );
-
-    // If a literal was provided, insert an assignment.
-    //
-    // For example, change `x: Final[Literal[42]]` to `x: Final = 42`.
-    if let Some(literal) = literal {
-        let assignment = Edit::insertion(
-            format!(
-                " = {literal_source}",
-                literal_source = locator.slice(literal)
-            ),
-            annotation.end(),
-        );
-        Fix::safe_edits(deletion, std::iter::once(assignment))
+    // Keep any parentheses around `Final` itself, as in `(Final)[Literal[42]]`.
+    let final_range = parenthesized_range(
+        (&annotation.value).into(),
+        annotation.into(),
+        checker.tokens(),
+    )
+    .unwrap_or_else(|| annotation.value.range());
+    let deletion = TextRange::new(final_range.end(), annotation.end());
+    let removes_comments = checker
+        .comment_ranges()
+        .comments_in_range(deletion)
+        .iter()
+        .any(|comment| assign_value.is_some() || !literal.range().contains_range(*comment));
+    let applicability = if removes_comments {
+        Applicability::Unsafe
     } else {
-        Fix::safe_edit(deletion)
-    }
+        Applicability::Safe
+    };
+
+    let assignment = assign_value.is_none().then(|| {
+        // Multiline string concatenation needs grouping outside the subscript.
+        let content = if literal_value.is_implicit_concatenated()
+            && checker.locator().contains_line_break(literal.range())
+        {
+            format!(" = ({literal_source})")
+        } else {
+            format!(" = {literal_source}")
+        };
+        Edit::insertion(content, ann_assign.end())
+    });
+    diagnostic.set_fix(Fix::applicable_edits(
+        Edit::range_deletion(deletion),
+        assignment,
+        applicability,
+    ));
 }

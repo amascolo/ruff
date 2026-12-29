@@ -73,8 +73,8 @@ help: Replace with `Final`
 
 <!-- fmt:on -->
 
-The fix is safe when Ruff inserts the literal value. If an existing initializer contradicts that
-literal, Ruff reports the diagnostic without an edit.
+Ruff can safely insert the literal value unless the fix removes a comment. If an existing
+initializer contradicts the literal, Ruff reports the diagnostic without an edit.
 
 ```pyi
 # snapshot: redundant-final-literal
@@ -118,9 +118,8 @@ foo: Final[{1, 2, 3}] = {1, 2, 3}  # No issue here
 
 ## Final literal values in Python source
 
-The safe fix preserves the literal value when simplifying a redundant annotation, including a
-multiline annotation and a declaration without an initializer. Ruff withholds the edit when the
-initializer differs from the literal.
+The fix preserves the literal value when simplifying a redundant annotation. It is unsafe if it
+removes a comment. Ruff withholds the edit when the initializer differs from the literal.
 
 ```py
 from typing import Final, Literal
@@ -185,6 +184,7 @@ help: Replace with `Final`
 8 + z: Final = "this is a really long literal, that won't be rendered in the issue text"
 9 | # This should be fixable, and marked as safe
   |
+note: This is an unsafe fix and may change runtime behavior
 ```
 
 <!-- fmt:on -->
@@ -228,3 +228,90 @@ error[PYI064]: `Final[Literal[123]]` can be replaced with a bare `Final`
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 help: Replace with `Final`
 ```
+
+## Whitespace and parentheses in `Final` annotations
+
+The fix removes the entire subscript and places a new initializer outside any parentheses around
+the annotation. Removing a comment makes the fix unsafe.
+
+<!-- fmt:off -->
+
+```pyi
+from typing import Final, Literal
+
+# snapshot: redundant-final-literal
+x: (Final[ (Literal[42])  ])
+# snapshot: redundant-final-literal
+y: (Final)[Literal[None]  # default
+]
+# snapshot: redundant-final-literal
+z: Final[Literal["a"  # prefix
+                 "b"]  ]# suffix
+# snapshot: redundant-final-literal
+w: Final[Literal["a"  # prefix
+                 "b"]] = "ab"
+```
+
+```snapshot
+error[PYI064]: `Final[Literal[42]]` can be replaced with a bare `Final`
+ --> src/mdtest_snippet.pyi:4:1
+  |
+4 | x: (Final[ (Literal[42])  ])
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace with `Final`
+  |
+3 | # snapshot: redundant-final-literal
+  - x: (Final[ (Literal[42])  ])
+4 + x: (Final) = 42
+5 | # snapshot: redundant-final-literal
+  |
+
+error[PYI064]: `Final[Literal[None]]` can be replaced with a bare `Final`
+ --> src/mdtest_snippet.pyi:6:1
+  |
+6 | / y: (Final)[Literal[None]  # default
+7 | | ]
+  | |_^
+help: Replace with `Final`
+  |
+5 | # snapshot: redundant-final-literal
+  - y: (Final)[Literal[None]  # default
+  - ]
+6 + y: (Final) = None
+7 | # snapshot: redundant-final-literal
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PYI064]: `Final[Literal[...]]` can be replaced with a bare `Final`
+  --> src/mdtest_snippet.pyi:9:1
+   |
+ 9 | / z: Final[Literal["a"  # prefix
+10 | |                  "b"]  ]# suffix
+   | |________________________^
+help: Replace with `Final`
+   |
+8  | # snapshot: redundant-final-literal
+   - z: Final[Literal["a"  # prefix
+   -                  "b"]  ]# suffix
+9  + z: Final = ("a"  # prefix
+10 +                  "b")# suffix
+11 | # snapshot: redundant-final-literal
+   |
+
+error[PYI064]: `Final[Literal[...]]` can be replaced with a bare `Final`
+  --> src/mdtest_snippet.pyi:12:1
+   |
+12 | / w: Final[Literal["a"  # prefix
+13 | |                  "b"]] = "ab"
+   | |_____________________________^
+help: Replace with `Final`
+   |
+11 | # snapshot: redundant-final-literal
+   - w: Final[Literal["a"  # prefix
+   -                  "b"]] = "ab"
+12 + w: Final = "ab"
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

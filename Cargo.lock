@@ -3368,6 +3368,8 @@ dependencies = [
  "ruff_ranged_value",
  "ruff_text_size",
  "ruff_workspace",
+ "serde",
+ "serde_json",
  "similar 3.2.1",
  "strum",
  "test-case",

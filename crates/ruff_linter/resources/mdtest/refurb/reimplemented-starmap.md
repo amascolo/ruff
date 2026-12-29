@@ -262,3 +262,31 @@ help: Replace with `itertools.starmap`
    |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Asynchronous callees
+
+A generator expression can use `await` to get a callable on each iteration, even in a synchronous
+function. Passing the callable to `starmap` would move the `await` outside the generator.
+
+```py
+def apply_jobs(pairs, jobs):
+    return ((await jobs.get())(a, b) for a, b in pairs)
+
+
+def run_jobs(pairs, jobs):
+    return ((await jobs.get()).run(*pair) for pair in pairs)
+```
+
+An asynchronous comprehension inside the callable also makes the generator asynchronous.
+
+```py
+def dispatch(pairs, jobs):
+    return (choose([job async for job in jobs])(a, b) for a, b in pairs)
+```
+
+In a list comprehension, the replacement would await `jobs.get()` only once.
+
+```py
+async def collect_results(pairs, jobs):
+    return [(await jobs.get())(a, b) for a, b in pairs]
+```

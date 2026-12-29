@@ -2,8 +2,9 @@ use anyhow::{Result, bail};
 use ruff_diagnostics::Applicability;
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::comparable::ComparableExpr;
-use ruff_python_ast::helpers::any_over_expr;
+use ruff_python_ast::helpers::{AwaitVisitor, any_over_expr};
 use ruff_python_ast::name::Name;
+use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::{self as ast, Expr};
 use ruff_text_size::{Ranged, TextRange};
 
@@ -137,6 +138,13 @@ pub(crate) fn reimplemented_starmap(checker: &Checker, target: &StarmapCandidate
                 return;
             }
         }
+    }
+
+    // Passing the callable to `starmap` would move any awaits out of the comprehension.
+    let mut visitor = AwaitVisitor::default();
+    visitor.visit_expr(func);
+    if visitor.seen_await {
+        return;
     }
 
     let mut diagnostic = checker.report_diagnostic(ReimplementedStarmap, target.range());

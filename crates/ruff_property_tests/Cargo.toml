@@ -1,0 +1,37 @@
+[package]
+name = "ruff_property_tests"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+repository.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[example]]
+name = "discover"
+test = true
+
+[dev-dependencies]
+mdtest = { workspace = true }
+ruff_db = { workspace = true }
+ruff_diagnostics = { workspace = true }
+ruff_linter = { workspace = true, features = ["test-rules", "testing"] }
+ruff_python_ast = { workspace = true }
+ruff_python_parser = { workspace = true }
+ruff_ranged_value = { workspace = true }
+ruff_text_size = { workspace = true }
+ruff_workspace = { workspace = true, features = ["testing"] }
+
+anyhow = { workspace = true }
+camino = { workspace = true }
+indexmap = { workspace = true }
+proptest = { workspace = true }
+rayon = { workspace = true }
+strum = { workspace = true }
+walkdir = { workspace = true }
+
+[lints]
+workspace = true

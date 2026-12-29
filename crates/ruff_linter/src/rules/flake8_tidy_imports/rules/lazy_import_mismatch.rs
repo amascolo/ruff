@@ -1,11 +1,13 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::{PythonVersion, Stmt};
 use ruff_python_semantic::ImportLaziness;
-use ruff_text_size::{Ranged, TextRange, TextSize};
+use ruff_text_size::{Ranged, TextRange};
 
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
-use crate::rules::flake8_tidy_imports::rules::BannedModuleImportPolicies;
+use crate::rules::flake8_tidy_imports::rules::{
+    BannedModuleImportPolicies, lazy_import_prefix_range,
+};
 use crate::{Edit, Fix, FixAvailability, Violation};
 
 /// ## What it does
@@ -145,7 +147,7 @@ pub(crate) fn lazy_import_mismatch(checker: &Checker, stmt: &Stmt) {
 fn report_lazy_import_policy(
     checker: &Checker,
     stmt: &Stmt,
-    range: ruff_text_size::TextRange,
+    range: TextRange,
     name: Option<String>,
     policy: LazyImportPolicy,
 ) {
@@ -167,10 +169,9 @@ fn report_lazy_import_policy(
             )));
         }
         LazyImportPolicy::BanLazy => {
-            diagnostic.set_fix(Fix::unsafe_edit(Edit::range_deletion(TextRange::at(
-                stmt.start(),
-                TextSize::from(5),
-            ))));
+            if let Some(fix_range) = lazy_import_prefix_range(stmt, checker.source_tokens()) {
+                diagnostic.set_fix(Fix::unsafe_edit(Edit::range_deletion(fix_range)));
+            }
         }
     }
 }

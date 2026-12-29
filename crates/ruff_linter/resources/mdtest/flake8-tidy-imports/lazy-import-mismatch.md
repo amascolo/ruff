@@ -242,6 +242,79 @@ help: Convert to an eager import
 note: This is an unsafe fix and may change runtime behavior
 ```
 
+## Spacing after `lazy`
+
+The fix removes all whitespace between `lazy` and the next keyword, including line continuations.
+
+```toml
+target-version = "py315"
+lint.select = ["TID254"]
+lint.flake8-tidy-imports.ban-lazy = "all"
+```
+
+<!-- fmt:off -->
+
+<!-- markdownlint-disable MD010 -->
+
+```py
+# snapshot: lazy-import-mismatch
+lazy  import typing
+# snapshot: lazy-import-mismatch
+lazy	 from foo import bar
+# snapshot: lazy-import-mismatch
+lazy \
+    from os import path
+```
+
+```snapshot
+error[TID254]: Use an eager import instead of a `lazy` import
+ --> src/mdtest_snippet.py:2:14
+  |
+2 | lazy  import typing
+  |              ^^^^^^
+help: Convert to an eager import
+  |
+1 | # snapshot: lazy-import-mismatch
+  - lazy  import typing
+2 + import typing
+3 | # snapshot: lazy-import-mismatch
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[TID254]: Use an eager import instead of a `lazy` import
+ --> src/mdtest_snippet.py:4:1
+  |
+4 | lazy     from foo import bar
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Convert to an eager import
+  |
+3 | # snapshot: lazy-import-mismatch
+  - lazy	 from foo import bar
+4 + from foo import bar
+5 | # snapshot: lazy-import-mismatch
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[TID254]: Use an eager import instead of a `lazy` import
+ --> src/mdtest_snippet.py:6:1
+  |
+6 | / lazy \
+7 | |     from os import path
+  | |_______________________^
+help: Convert to an eager import
+  |
+5 | # snapshot: lazy-import-mismatch
+  - lazy \
+  -     from os import path
+6 + from os import path
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- markdownlint-enable MD010 -->
+
+<!-- fmt:on -->
+
 ## Explicit lazy imports
 
 ```toml

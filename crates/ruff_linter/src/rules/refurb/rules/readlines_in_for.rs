@@ -102,26 +102,28 @@ fn readlines_in_iter(checker: &Checker, iter_expr: &Expr) {
         }
     }
 
-    let deletion_range = if let Some(parenthesized_range) = parenthesized_range(
+    let receiver = parenthesized_range(
         expr_attr.value.as_ref().into(),
         expr_attr.into(),
         checker.tokens(),
-    ) {
-        expr_call.range().add_start(parenthesized_range.len())
-    } else {
-        expr_call.range().add_start(expr_attr.value.range().len())
-    };
+    )
+    .unwrap_or(expr_attr.value.range());
 
-    let padded = pad_end(String::new(), deletion_range.end(), checker.locator());
+    // In `(fp.readlines)()`, remove `.readlines` and `()` separately to keep the parentheses.
+    let method = parenthesized_range(expr_attr.into(), expr_call.into(), checker.tokens());
+    let start = method.map_or(receiver.end(), |range| range.end());
+
+    let padded = pad_end(String::new(), expr_call.end(), checker.locator());
     let edit = if padded.is_empty() {
-        Edit::range_deletion(deletion_range)
+        Edit::deletion(start, expr_call.end())
     } else {
-        Edit::range_replacement(padded, deletion_range)
+        Edit::replacement(padded, start, expr_call.end())
     };
 
     let mut diagnostic = checker.report_diagnostic(ReadlinesInFor, expr_call.range());
-    diagnostic.set_fix(Fix::applicable_edit(
+    diagnostic.set_fix(Fix::applicable_edits(
         edit,
+        method.map(|_| Edit::deletion(receiver.end(), expr_attr.end())),
         if checker.comment_ranges().intersects(iter_expr.range()) {
             Applicability::Unsafe
         } else {

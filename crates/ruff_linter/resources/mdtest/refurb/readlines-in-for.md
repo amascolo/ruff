@@ -416,3 +416,83 @@ help: Remove `readlines()`
     |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Parenthesized method references
+
+The fix preserves the parentheses around the method and comments on either side of it.
+
+<!-- fmt:off -->
+
+```py
+from pathlib import Path
+
+with open("file.txt") as fp:
+    # snapshot: readlines-in-for
+    for line in(fp.readlines)():
+        pass
+    # snapshot: readlines-in-for
+    lines = [line for line in (  # Keep this comment.
+        (fp).readlines
+    )()if line]
+
+# snapshot: readlines-in-for
+for line in (
+    Path("file.txt").open().readlines  # Keep this comment.
+)():
+    pass
+```
+
+<!-- fmt:on -->
+
+```snapshot
+error[FURB129]: Instead of calling `readlines()`, iterate over file object directly
+ --> src/mdtest_snippet.py:5:16
+  |
+5 |     for line in(fp.readlines)():
+  |                ^^^^^^^^^^^^^^^^
+help: Remove `readlines()`
+  |
+4 |     # snapshot: readlines-in-for
+  -     for line in(fp.readlines)():
+5 +     for line in(fp):
+6 |         pass
+  |
+
+error[FURB129]: Instead of calling `readlines()`, iterate over file object directly
+  --> src/mdtest_snippet.py:8:31
+   |
+ 8 |       lines = [line for line in (  # Keep this comment.
+   |  _______________________________^
+ 9 | |         (fp).readlines
+10 | |     )()if line]
+   | |_______^
+help: Remove `readlines()`
+   |
+8  |     lines = [line for line in (  # Keep this comment.
+   -         (fp).readlines
+   -     )()if line]
+9  +         (fp)
+10 +     ) if line]
+11 |
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+error[FURB129]: Instead of calling `readlines()`, iterate over file object directly
+  --> src/mdtest_snippet.py:13:13
+   |
+13 |   for line in (
+   |  _____________^
+14 | |     Path("file.txt").open().readlines  # Keep this comment.
+15 | | )():
+   | |___^
+help: Remove `readlines()`
+   |
+13 | for line in (
+   -     Path("file.txt").open().readlines  # Keep this comment.
+   - )():
+14 +     Path("file.txt").open()  # Keep this comment.
+15 + ):
+16 |     pass
+   |
+note: This is an unsafe fix and may change runtime behavior
+```

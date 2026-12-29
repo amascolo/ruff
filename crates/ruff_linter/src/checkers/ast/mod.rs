@@ -1056,19 +1056,18 @@ impl<'a> Visitor<'a> for Checker<'a> {
         // Step 0: Pre-processing
         self.semantic.push_node(stmt);
 
-        self.with_semantic_checker(|semantic, context| semantic.visit_stmt(stmt, context));
-
-        // For Jupyter Notebooks, we'll reset the `IMPORT_BOUNDARY` flag when
-        // we encounter a cell boundary.
+        // Check future imports from the start of each notebook cell.
         if self.source_type.is_ipynb()
             && self.semantic.at_top_level()
-            && self.semantic.seen_import_boundary()
             && self.cell_offsets.is_some_and(|cell_offsets| {
                 cell_offsets.has_cell_boundary(TextRange::new(self.last_stmt_end, stmt.start()))
             })
         {
             self.semantic.flags -= SemanticModelFlags::IMPORT_BOUNDARY;
+            self.semantic_checker = SemanticSyntaxChecker::new();
         }
+
+        self.with_semantic_checker(|semantic, context| semantic.visit_stmt(stmt, context));
 
         // Track whether we've seen module docstrings, non-imports, etc.
         match stmt {

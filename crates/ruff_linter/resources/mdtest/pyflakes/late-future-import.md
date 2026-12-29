@@ -118,3 +118,62 @@ from __future__ import division
 
 bar
 ```
+
+## Future import inside a function
+
+```py
+def f():
+    # error: [late-future-import]
+    from __future__ import annotations
+```
+
+## Future imports in notebook cells
+
+Each cell can start with a docstring and future imports. An ordinary import ends the future import
+section for that cell. The future import inside the function is still late when Ruff visits its body
+after the last cell.
+
+`F404.ipynb`:
+
+```ipynb
+{
+ "cells": [
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "def f():\n",
+    "    # error: [late-future-import]\n",
+    "    from __future__ import division"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "from __future__ import annotations\n",
+    "import os\n",
+    "# error: [late-future-import]\n",
+    "from __future__ import division"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "\"Docstring\"\n",
+    "from __future__ import annotations"
+   ]
+  }
+ ],
+ "metadata": {},
+ "nbformat": 4,
+ "nbformat_minor": 4
+}
+```

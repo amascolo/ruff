@@ -171,7 +171,8 @@ impl SemanticSyntaxChecker {
                             );
                         }
                     }
-                    if self.seen_futures_boundary {
+                    // A deferred function body may be visited after a new cell resets the boundary.
+                    if self.seen_futures_boundary || !ctx.in_module_scope() {
                         Self::add_error(ctx, SemanticSyntaxErrorKind::LateFutureImport, *range);
                     }
                 }
@@ -865,6 +866,7 @@ impl SemanticSyntaxChecker {
     /// Check `stmt` for semantic syntax errors and update the checker's internal state.
     ///
     /// Visit module statements in source order to track the module docstring and future imports.
+    /// Use a fresh checker for each notebook cell.
     /// Callers may defer function bodies if `ctx` reflects the function scope when visiting them.
     pub fn visit_stmt<Ctx: SemanticSyntaxContext>(&mut self, stmt: &ast::Stmt, ctx: &Ctx) {
         // check for errors

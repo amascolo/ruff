@@ -1459,9 +1459,14 @@ impl<'a> Generator<'a> {
         &mut self,
         values: &[ast::InterpolatedStringElement],
         flags: AnyStringFlags,
+        in_format_spec: bool,
     ) {
-        for value in values {
-            self.unparse_interpolated_string_element(value, flags);
+        for (index, value) in values.iter().enumerate() {
+            let followed_by_brace = values.get(index + 1).map_or(
+                in_format_spec,
+                ast::InterpolatedStringElement::is_interpolation,
+            );
+            self.unparse_interpolated_string_element(value, flags, followed_by_brace);
         }
     }
 
@@ -1501,7 +1506,7 @@ impl<'a> Generator<'a> {
 
         if let Some(spec) = spec {
             self.p(":");
-            self.unparse_f_string_specifier(&spec.elements, flags);
+            self.unparse_interpolated_string_body(&spec.elements, flags, true);
         }
 
         self.p("}");
@@ -1511,13 +1516,14 @@ impl<'a> Generator<'a> {
         &mut self,
         element: &ast::InterpolatedStringElement,
         flags: AnyStringFlags,
+        followed_by_brace: bool,
     ) {
         match element {
             ast::InterpolatedStringElement::Literal(ast::InterpolatedStringLiteralElement {
                 value,
                 ..
             }) => {
-                self.unparse_interpolated_string_literal_element(value, flags);
+                self.unparse_interpolated_string_literal_element(value, flags, followed_by_brace);
             }
             ast::InterpolatedStringElement::Interpolation(ast::InterpolatedElement {
                 expression,
@@ -1536,15 +1542,28 @@ impl<'a> Generator<'a> {
         }
     }
 
-    fn unparse_interpolated_string_literal_element(&mut self, s: &str, flags: AnyStringFlags) {
+    fn unparse_interpolated_string_literal_element(
+        &mut self,
+        s: &str,
+        flags: AnyStringFlags,
+        followed_by_brace: bool,
+    ) {
         let s = s.replace('{', "{{").replace('}', "}}");
         if flags.prefix().is_raw() {
             self.buffer += &s;
             return;
         }
 
-        let quote_style = self.mode.quote_style(flags);
-        let escape = UnicodeEscape::with_preferred_quote(&s, quote_style);
+        // In triple-quoted text, `with_preferred_quote` can leave quotes unescaped if they
+        // can't form a delimiter. Extra backslashes can break nested f-strings before 3.12.
+        let escape = if flags.is_triple_quoted()
+            && !s.contains(flags.quote_str())
+            && (followed_by_brace || !s.ends_with(flags.quote_style().as_char()))
+        {
+            UnicodeEscape::with_preferred_quote(&s, flags.quote_style())
+        } else {
+            UnicodeEscape::with_quote(&s, flags.quote_style())
+        };
         if let Some(len) = escape.layout().len {
             self.buffer.reserve(len);
         }
@@ -1553,16 +1572,6 @@ impl<'a> Generator<'a> {
             .expect("Writing to a String buffer should never fail");
     }
 
-    fn unparse_f_string_specifier(
-        &mut self,
-        values: &[ast::InterpolatedStringElement],
-        flags: AnyStringFlags,
-    ) {
-        self.unparse_interpolated_string_body(values, flags);
-    }
-
-    /// Unparse `values` with [`Generator::unparse_f_string_body`], using `quote` as the preferred
-    /// surrounding quote style.
     fn unparse_interpolated_string(
         &mut self,
         values: &[ast::InterpolatedStringElement],
@@ -1573,7 +1582,7 @@ impl<'a> Generator<'a> {
         let quote_style = self.mode.quote_style(flags);
         let flags = flags.with_quote_style(quote_style);
         self.p(flags.quote_str());
-        self.unparse_interpolated_string_body(values, flags);
+        self.unparse_interpolated_string_body(values, flags, false);
         self.p(flags.quote_str());
     }
 
@@ -1929,6 +1938,15 @@ class Foo:
         assert_eq!(round_trip(r#"b"he\"llo""#), r#"b'he"llo'"#);
         assert_eq!(round_trip(r#"f"abc{'def'}{1}""#), r#"f"abc{'def'}{1}""#);
         assert_round_trip!(r#"f'abc{"def"}{1}'"#);
+        assert_round_trip!(r#"f"\"{name}\"""#);
+        assert_round_trip!(r"f'It\'s {name}'");
+        assert_round_trip!(r#"f"{value:\">10}""#);
+        assert_round_trip!(r#"t"\"{name}\"""#);
+        assert_round_trip!(r#"f"{f'''it's {name}'''}""#);
+        assert_round_trip!(r"f'''say 'hi'{name}'''");
+        assert_round_trip!(r"f'''{value:%H'}'''");
+        assert_round_trip!(r"f'''{name}\''''");
+        assert_round_trip!(r"f'''\'\'\'{name}'''");
     }
 
     /// test all of the valid string literal prefix and quote combinations from
@@ -2127,6 +2145,7 @@ if True:
     #[test_case::test_case("'hello'", "'hello'"  ; "remain str single")]
     #[test_case::test_case(r#"x: list["str"]"#, "x: list['str']" ; "type ann single")]
     #[test_case::test_case(r#"f"hello""#, "f'hello'" ; "basic fstring single")]
+    #[test_case::test_case(r#"f"it's {x}""#, r"f'it\'s {x}'" ; "escape fstring single")]
     fn ast_unparse_quote(inp: &str, out: &str) {
         let got = round_trip_with(
             &Indentation::default(),

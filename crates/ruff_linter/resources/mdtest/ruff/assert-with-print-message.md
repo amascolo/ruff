@@ -442,6 +442,29 @@ help: Remove `print`
 1 | # snapshot: assert-with-print-message
   - assert True, print("This print", 'is not "intentional"', """and "should" be 'removed'""")
 2 + assert True, "This print is not \"intentional\" and \"should\" be 'removed'"
+3 | # snapshot: assert-with-print-message
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+When an argument becomes an interpolation, Ruff escapes the f-string delimiter in the literal text.
+
+```py
+# snapshot: assert-with-print-message
+assert True, print("This print", 'is not "intentional"', ("""and "should" be 'removed'""" if flag else other))
+```
+
+```snapshot
+error[RUF030]: `print()` call in `assert` statement is likely unintentional
+ --> src/mdtest_snippet.py:4:14
+  |
+4 | assert True, print("This print", 'is not "intentional"', ("""and "should" be 'removed'""" if flag else other))
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove `print`
+  |
+3 | # snapshot: assert-with-print-message
+  - assert True, print("This print", 'is not "intentional"', ("""and "should" be 'removed'""" if flag else other))
+4 + assert True, f"This print is not \"intentional\" {"""and \"should\" be 'removed'""" if flag else other}"
   |
 note: This is an unsafe fix and may change runtime behavior
 ```

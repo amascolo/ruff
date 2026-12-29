@@ -59,6 +59,25 @@ pub struct UnicodeEscape<'a> {
 }
 
 impl<'a> UnicodeEscape<'a> {
+    /// Escapes every occurrence of `quote` and keeps it as the layout's delimiter.
+    pub fn with_quote(source: &'a str, quote: Quote) -> Self {
+        let len = source
+            .chars()
+            .try_fold(0usize, |len, ch| {
+                len.checked_add(if ch == quote.as_char() {
+                    2
+                } else {
+                    Self::escaped_char_len(ch)
+                })
+            })
+            .filter(|&len| len <= isize::MAX as usize - Self::REPR_RESERVED_LEN);
+        Self {
+            source,
+            layout: EscapeLayout { quote, len },
+            display_escapes: DisplayEscapes::NotComputed,
+        }
+    }
+
     #[inline]
     pub fn with_preferred_quote(source: &'a str, quote: Quote) -> Self {
         let layout = Self::repr_layout(source, quote);
@@ -661,6 +680,23 @@ enum DisplayEscapes {
 #[cfg(test)]
 mod unicode_escape_tests {
     use super::*;
+
+    #[test]
+    fn fixed_quote() -> std::fmt::Result {
+        for (source, expected) in [
+            ("'", r"\'"),
+            ("\"", "\""),
+            ("'\"", "\\'\""),
+            ("a\nb", r"a\nb"),
+        ] {
+            let escape = UnicodeEscape::with_quote(source, Quote::Single);
+            let mut body = String::new();
+            escape.write_body(&mut body)?;
+            assert_eq!(body, expected);
+            assert_eq!(escape.layout().len, Some(body.len()));
+        }
+        Ok(())
+    }
 
     #[test]
     fn changed() {

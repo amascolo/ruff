@@ -213,7 +213,6 @@ pub(crate) fn custom_type_var_instead_of_self(checker: &Checker, binding: &Bindi
             function_def,
             custom_typevar,
             self_or_cls_parameter,
-            self_or_cls_annotation_unchecked,
         )
     });
 }
@@ -345,15 +344,17 @@ fn replace_custom_typevar_with_self(
     function_def: &ast::StmtFunctionDef,
     custom_typevar: TypeVar,
     self_or_cls_parameter: &ast::Parameter,
-    self_or_cls_annotation: &ast::Expr,
 ) -> anyhow::Result<Fix> {
     // (1) Import `Self` (if necessary)
     let (import_edit, self_symbol_binding) = importer.import(function_def.start())?;
 
-    // (2) Remove the first parameter's annotation
+    // (2) Remove the first parameter's annotation, including any surrounding parentheses.
+    let annotation_end = self_or_cls_parameter
+        .range_without_default(checker.tokens())
+        .end();
     let mut other_edits = vec![Edit::deletion(
         self_or_cls_parameter.name().end(),
-        self_or_cls_annotation.end(),
+        annotation_end,
     )];
 
     // (3) If it was a PEP-695 type variable, remove that `TypeVar` from the PEP-695 type-parameter list
@@ -367,12 +368,11 @@ fn replace_custom_typevar_with_self(
     }
 
     // (4) Replace all other references to the original type variable elsewhere in the function with `Self`
-    let replace_references_range = TextRange::new(self_or_cls_annotation.end(), function_def.end());
+    let replace_references_range = TextRange::new(annotation_end, function_def.end());
 
     replace_typevar_usages_with_self(
         custom_typevar,
         checker.source(),
-        self_or_cls_annotation.range(),
         &self_symbol_binding,
         replace_references_range,
         checker.semantic(),
@@ -405,7 +405,6 @@ fn replace_custom_typevar_with_self(
 fn replace_typevar_usages_with_self<'a>(
     typevar: TypeVar<'a>,
     source: &'a str,
-    self_or_cls_annotation_range: TextRange,
     self_symbol_binding: &'a str,
     editable_range: TextRange,
     semantic: &'a SemanticModel<'a>,
@@ -422,9 +421,6 @@ fn replace_typevar_usages_with_self<'a>(
             );
         }
         if !editable_range.contains_range(reference_range) {
-            continue;
-        }
-        if self_or_cls_annotation_range.contains_range(reference_range) {
             continue;
         }
         edits.push(Edit::range_replacement(

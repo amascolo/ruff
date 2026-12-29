@@ -33,6 +33,63 @@ help: Replace TypeVar `S` with `Self`
   |
 ```
 
+## Parenthesized receiver annotations
+
+The fix removes the surrounding parentheses but preserves the default value. Removing a comment
+inside the parentheses makes the fix unsafe.
+
+<!-- fmt:off -->
+
+```pyi
+from typing import Self, TypeVar
+
+_S = TypeVar("_S", bound="F")
+
+class F:
+    # snapshot: custom-type-var-for-self
+    def copy[S](self: ((S)) = ...) -> S: ...
+
+    # snapshot: custom-type-var-for-self
+    def __new__(cls: (
+        type[_S]  # Receiver type
+    ), *args: str) -> _S: ...
+```
+
+```snapshot
+error[PYI019]: Use `Self` instead of custom TypeVar `S`
+ --> src/mdtest_snippet.pyi:7:13
+  |
+7 |     def copy[S](self: ((S)) = ...) -> S: ...
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Replace TypeVar `S` with `Self`
+  |
+6 |     # snapshot: custom-type-var-for-self
+  -     def copy[S](self: ((S)) = ...) -> S: ...
+7 +     def copy(self = ...) -> Self: ...
+8 |
+  |
+
+error[PYI019]: Use `Self` instead of custom TypeVar `_S`
+  --> src/mdtest_snippet.pyi:10:16
+   |
+10 |       def __new__(cls: (
+   |  ________________^
+11 | |         type[_S]  # Receiver type
+12 | |     ), *args: str) -> _S: ...
+   | |________________________^
+help: Replace TypeVar `_S` with `Self`
+   |
+9  |     # snapshot: custom-type-var-for-self
+   -     def __new__(cls: (
+   -         type[_S]  # Receiver type
+   -     ), *args: str) -> _S: ...
+10 +     def __new__(cls, *args: str) -> Self: ...
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->
+
 ## Shared type variables and method signatures
 
 A method can use `Self` when a custom type variable annotates both its receiver and return value. The fix removes the receiver annotation and updates the return annotation. Other methods may continue to use the same type variable.

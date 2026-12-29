@@ -120,13 +120,20 @@ pub(crate) fn quoted_annotation(checker: &Checker, annotation: &str, range: Text
         .rfind(|tok| !tok.kind().is_any_newline())
         .is_some_and(|tok| tok.kind() == TokenKind::Comment);
 
-    let new_content = match (spans_multiple_lines, last_token_is_comment) {
-        (_, false) if in_parameter_annotation(range.start(), checker.semantic()) => {
-            annotation.to_string()
-        }
-        (false, false) => annotation.to_string(),
-        (true, false) => format!("({annotation})"),
-        (_, true) => format!("({annotation}\n)"),
+    // An exposed quote can close the enclosing triple-quoted annotation one character early.
+    let quote_collision = checker.semantic().in_string_type_definition()
+        && annotation.chars().next_back().is_some_and(|last| {
+            matches!(last, '\'' | '"') && checker.locator().after(range.end()).starts_with(last)
+        });
+
+    let new_content = if last_token_is_comment {
+        format!("({annotation}\n)")
+    } else if quote_collision
+        || (spans_multiple_lines && !in_parameter_annotation(range.start(), checker.semantic()))
+    {
+        format!("({annotation})")
+    } else {
+        annotation.to_string()
     };
     let unquote_edit = Edit::range_replacement(new_content, range);
 

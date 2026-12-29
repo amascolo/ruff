@@ -540,6 +540,9 @@ UP037 [*] Remove quotes from type annotation
 125 | def foo(bar: "A\n#"): ...
 126 | def foo(bar: "A\n#\n"): ...
     |              ^^^^^^^^
+127 |
+128 | # Removing the middle quotes alone must leave the outer string intact.
+    |
 help: Remove quotes
     |
 125 | def foo(bar: "A\n#"): ...
@@ -548,4 +551,95 @@ help: Remove quotes
 127 + #
 128 +
 129 + )): ...
+130 |
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> UP037_0.py:129:4
+    |
+128 | # Removing the middle quotes alone must leave the outer string intact.
+129 | x: '''"""'MyClass'"""'''
+    |    ^^^^^^^^^^^^^^^^^^^^^
+130 | def foo(x: """'''"MyClass"'''"""): ...
+    |
+help: Remove quotes
+    |
+128 | # Removing the middle quotes alone must leave the outer string intact.
+    - x: '''"""'MyClass'"""'''
+129 + x: """'MyClass'"""
+130 | def foo(x: """'''"MyClass"'''"""): ...
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> UP037_0.py:129:7
+    |
+128 | # Removing the middle quotes alone must leave the outer string intact.
+129 | x: '''"""'MyClass'"""'''
+    |       ^^^^^^^^^^^^^^^
+130 | def foo(x: """'''"MyClass"'''"""): ...
+    |
+help: Remove quotes
+    |
+128 | # Removing the middle quotes alone must leave the outer string intact.
+    - x: '''"""'MyClass'"""'''
+129 + x: '''('MyClass')'''
+130 | def foo(x: """'''"MyClass"'''"""): ...
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> UP037_0.py:129:10
+    |
+128 | # Removing the middle quotes alone must leave the outer string intact.
+129 | x: '''"""'MyClass'"""'''
+    |          ^^^^^^^^^
+130 | def foo(x: """'''"MyClass"'''"""): ...
+    |
+help: Remove quotes
+    |
+128 | # Removing the middle quotes alone must leave the outer string intact.
+    - x: '''"""'MyClass'"""'''
+129 + x: '''"""MyClass"""'''
+130 | def foo(x: """'''"MyClass"'''"""): ...
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> UP037_0.py:130:12
+    |
+128 | # Removing the middle quotes alone must leave the outer string intact.
+129 | x: '''"""'MyClass'"""'''
+130 | def foo(x: """'''"MyClass"'''"""): ...
+    |            ^^^^^^^^^^^^^^^^^^^^^
+help: Remove quotes
+    |
+129 | x: '''"""'MyClass'"""'''
+    - def foo(x: """'''"MyClass"'''"""): ...
+130 + def foo(x: '''"MyClass"'''): ...
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> UP037_0.py:130:15
+    |
+128 | # Removing the middle quotes alone must leave the outer string intact.
+129 | x: '''"""'MyClass'"""'''
+130 | def foo(x: """'''"MyClass"'''"""): ...
+    |               ^^^^^^^^^^^^^^^
+help: Remove quotes
+    |
+129 | x: '''"""'MyClass'"""'''
+    - def foo(x: """'''"MyClass"'''"""): ...
+130 + def foo(x: """("MyClass")"""): ...
+    |
+
+UP037 [*] Remove quotes from type annotation
+   --> UP037_0.py:130:18
+    |
+128 | # Removing the middle quotes alone must leave the outer string intact.
+129 | x: '''"""'MyClass'"""'''
+130 | def foo(x: """'''"MyClass"'''"""): ...
+    |                  ^^^^^^^^^
+help: Remove quotes
+    |
+129 | x: '''"""'MyClass'"""'''
+    - def foo(x: """'''"MyClass"'''"""): ...
+130 + def foo(x: """'''MyClass'''"""): ...
     |

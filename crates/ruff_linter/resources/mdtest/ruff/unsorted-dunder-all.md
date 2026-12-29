@@ -1203,6 +1203,33 @@ note: This is an unsafe fix and may change runtime behavior
 
 <!-- fmt:on -->
 
+## Multiline tuples without outer parentheses
+
+Ruff reports an unsorted multiline tuple without a fix when only the first item is parenthesized.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: unsorted-dunder-all
+__all__ = (
+    "beta"
+), "alpha"
+```
+
+```snapshot
+error[RUF022]: `__all__` is not sorted
+ --> src/mdtest_snippet.py:2:11
+  |
+2 |   __all__ = (
+  |  ___________^
+3 | |     "beta"
+4 | | ), "alpha"
+  | |__________^
+help: Apply an isort-style sorting to `__all__`
+```
+
+<!-- fmt:on -->
+
 ## Accepted export declarations
 
 Empty, single-item, and already sorted export sequences are accepted.

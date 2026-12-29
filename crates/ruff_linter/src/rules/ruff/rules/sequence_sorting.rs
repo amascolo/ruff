@@ -130,11 +130,7 @@ impl InferredMemberType {
 /// since in terms of the AST structure it's almost identical
 /// to tuples/lists.)
 ///
-/// Whereas list, dict and set literals are always parenthesized
-/// (e.g. lists always start with `[` and end with `]`),
-/// single-line tuple literals *can* be unparenthesized.
-/// We keep the original AST node around for the
-/// Tuple variant so that this can be queried later.
+/// Tuple literals can omit their surrounding parentheses, even across multiple lines.
 #[derive(Copy, Clone, Debug)]
 pub(super) enum SequenceKind {
     List,
@@ -160,19 +156,16 @@ impl SequenceKind {
         }
     }
 
-    const fn opening_token_for_multiline_definition(self) -> TokenKind {
+    const fn multiline_delimiters(self) -> Option<(TokenKind, TokenKind)> {
         match self {
-            Self::List => TokenKind::Lsqb,
-            Self::Set => TokenKind::Lbrace,
-            Self::Tuple { .. } => TokenKind::Lpar,
-        }
-    }
-
-    const fn closing_token_for_multiline_definition(self) -> TokenKind {
-        match self {
-            Self::List => TokenKind::Rsqb,
-            Self::Set => TokenKind::Rbrace,
-            Self::Tuple { .. } => TokenKind::Rpar,
+            Self::List => Some((TokenKind::Lsqb, TokenKind::Rsqb)),
+            Self::Set => Some((TokenKind::Lbrace, TokenKind::Rbrace)),
+            Self::Tuple {
+                parenthesized: true,
+            } => Some((TokenKind::Lpar, TokenKind::Rpar)),
+            Self::Tuple {
+                parenthesized: false,
+            } => None,
         }
     }
 }
@@ -569,12 +562,12 @@ fn collect_string_sequence_lines<'a>(
     // An iterator over the string values in the sequence.
     let mut string_items_iter = string_items.iter();
 
+    // In a bare tuple, a leading parenthesis belongs to the first item.
+    let (opening, closing) = kind.multiline_delimiters()?;
     let mut token_iter = tokens.in_range(range).iter();
-    let first_token = token_iter.next()?;
-    if first_token.kind() != kind.opening_token_for_multiline_definition() {
+    if token_iter.next()?.kind() != opening {
         return None;
     }
-    let expected_final_token = kind.closing_token_for_multiline_definition();
 
     for token in token_iter {
         match token.kind() {
@@ -598,7 +591,7 @@ fn collect_string_sequence_lines<'a>(
                 line_state.visit_comma_token(token.range());
                 ends_with_trailing_comma = true;
             }
-            kind if kind == expected_final_token => {
+            kind if kind == closing => {
                 lines.push(line_state.into_string_sequence_line());
                 break;
             }

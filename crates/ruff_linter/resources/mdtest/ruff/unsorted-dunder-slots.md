@@ -841,7 +841,8 @@ help: Apply a natural sort to `SlotUser.__slots__`
 
 ## Parenthesized and concatenated slot items
 
-Parenthesized items, nested parentheses, and implicitly concatenated strings are reported without a fix.
+Ruff reports unsorted multiline tuples without a fix when individual items are parenthesized, even
+if the tuple itself has no parentheses. Implicitly concatenated strings also prevent a fix.
 
 <!-- fmt:off -->
 
@@ -864,6 +865,10 @@ class Klass5:
     )
     # snapshot: unsorted-dunder-slots
     __slots__ = ("don't" "care" "about", "__slots__" "with", "concatenated" "strings")
+    # snapshot: unsorted-dunder-slots
+    __slots__ = ("y"), (
+        "x"
+    )
 
 ```
 
@@ -900,6 +905,16 @@ error[RUF023]: `Klass5.__slots__` is not sorted
    |
 18 |     __slots__ = ("don't" "care" "about", "__slots__" "with", "concatenated" "strings")
    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Apply a natural sort to `Klass5.__slots__`
+
+error[RUF023]: `Klass5.__slots__` is not sorted
+  --> src/mdtest_snippet.py:20:17
+   |
+20 |       __slots__ = ("y"), (
+   |  _________________^
+21 | |         "x"
+22 | |     )
+   | |_____^
 help: Apply a natural sort to `Klass5.__slots__`
 ```
 

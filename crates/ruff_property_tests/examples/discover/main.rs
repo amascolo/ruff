@@ -77,7 +77,7 @@ fn main() -> Result<()> {
     for (seed, result) in seeds.iter().zip(diagnostics) {
         match result {
             Ok(ranges) => {
-                for (rule, ranges) in ranges {
+                for (rule, mut ranges) in ranges {
                     if let Some(range) = ranges.iter().find(|r| {
                         seed.code
                             .get(r.start().to_usize()..r.end().to_usize())
@@ -93,6 +93,7 @@ fn main() -> Result<()> {
                         )?;
                         continue;
                     }
+                    ranges.sort_unstable_by_key(|r| (r.start(), r.end()));
                     index.entry(rule).or_default().push(Target { seed, ranges });
                 }
             }
@@ -187,6 +188,8 @@ fn search(rule: Rule, targets: &[Target], config: &ProptestConfig) -> Report {
         return report;
     }
     let mut runner = TestRunner::new(config.clone());
+    // Trying a second mutation must not change the sequence of single edits.
+    let mut extra = runner.clone().new_rng();
     let rng = runner.rng();
     let mut baselines = HashSet::new();
     let mut seen = HashSet::new();
@@ -200,10 +203,13 @@ fn search(rule: Rule, targets: &[Target], config: &ProptestConfig) -> Report {
             .entry((i, range))
             .or_insert_with(|| Sites::new(&seed.code, range))
             .as_ref()?;
-        let edit = sites.mutate(&seed.code, rng)?;
+        let mut edit = sites.mutate(&seed.code, rng)?;
         let preview = rule.is_preview() || (!rule.is_deprecated() && rng.random());
         if !seen.insert((i, preview, edit.clone())) {
-            return None;
+            edit = sites.wrap(&seed.code, &edit, &mut extra)?;
+            if !seen.insert((i, preview, edit.clone())) {
+                return None;
+            }
         }
         let mut code = seed.code.clone();
         code.replace_range(

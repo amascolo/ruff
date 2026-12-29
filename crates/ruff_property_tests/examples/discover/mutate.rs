@@ -96,4 +96,76 @@ impl Sites {
         };
         (edit.content() != Some(&code[edit.range()])).then_some(edit)
     }
+
+    pub(super) fn wrap(&self, code: &str, edit: &Edit, rng: &mut TestRng) -> Option<Edit> {
+        let text = edit.content()?;
+        if text.starts_with("if flag: ") {
+            return None;
+        }
+        let enclosing: Vec<_> = self
+            .spans
+            .iter()
+            .copied()
+            .filter(|range| range.contains_range(edit.range()))
+            .collect();
+        let (range, prefix, suffix) = if enclosing.is_empty() || text.contains(';') {
+            let range = self
+                .statement
+                .filter(|range| range.contains_range(edit.range()))?;
+            let prefixes = ["if flag: ", "async def f(): ", "pass; ", "while flag: "];
+            (range, prefixes[rng.random_range(0..prefixes.len())], "")
+        } else {
+            let range = enclosing[rng.random_range(0..enclosing.len())];
+            let contexts = [
+                ("(", ".attr)"),
+                ("(", "[0])"),
+                ("(2 * ", ")"),
+                ("(", " ** 2)"),
+                ("(", " if flag else other)"),
+                ("(lambda: ", ")"),
+                ("(x := ", ")"),
+                ("f'{ ", " }'"),
+                ("f\"{ ", " }\""),
+                ("[item for item in ", "]"),
+                ("(yield ", ")"),
+                ("(yield from ", ")"),
+                ("(await ", ")"),
+                ("(*", ",)"),
+                ("({**", "})"),
+                ("(value or ", ")"),
+            ];
+            let (prefix, suffix) = contexts[rng.random_range(0..contexts.len())];
+            (range, prefix, suffix)
+        };
+        let before = &code[TextRange::new(range.start(), edit.start())];
+        let after = &code[TextRange::new(edit.end(), range.end())];
+        Some(Edit::range_replacement(
+            format!("{prefix}{before}{text}{after}{suffix}"),
+            range,
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use anyhow::{Context, Result};
+    use proptest::test_runner::TestRunner;
+    use ruff_diagnostics::Edit;
+    use ruff_text_size::{Ranged, TextSize};
+
+    use super::Sites;
+
+    #[test]
+    fn wrap_preserves_the_inner_edit() -> Result<()> {
+        let code = "call(π, value)";
+        let edit = Edit::insertion("  # comment\n".to_owned(), TextSize::of("call(π,"));
+        let sites = Sites::new(code, edit.range()).context("Invalid seed")?;
+        let wrapped = sites
+            .wrap(code, &edit, TestRunner::deterministic().rng())
+            .context("Expected an enclosing call")?;
+        let text = wrapped.content().context("Expected a replacement")?;
+        assert_eq!(&code[wrapped.range()], code);
+        assert!(text.contains("call(π,  # comment\n value)"));
+        Ok(())
+    }
 }

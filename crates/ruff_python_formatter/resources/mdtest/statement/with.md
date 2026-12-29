@@ -733,6 +733,23 @@ with x[
     pass
 ```
 
+A comment on the opening bracket fits above the slice bounds. Dropping the parentheses around
+the context expression leaves the rest of the header on the same lines.
+
+```py
+with (items[  # comment
+    1:2
+]) as item:
+    pass
+```
+
+```py {data-mdtest="snapshot"}
+with items[  # comment
+    1:2
+] as item:
+    pass
+```
+
 A trailing comma makes the call to `f` expand. On Python 3.8 we preserve an existing pair of
 parentheses around the items, but only introduce a new pair on Python 3.9.
 

@@ -1205,6 +1205,7 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                             }
                             MeasureMode::AllLines | MeasureMode::AllLinesAllowTextOverflow => {
                                 // Continue measuring on the next line
+                                self.state.has_line_suffix = false;
                                 self.state.line_width = 0;
                                 self.state.pending_indent = args.indentation();
                             }
@@ -1980,6 +1981,27 @@ two lines`,
         ]);
 
         assert_eq!(printed.as_code(), "[1, 2, 3]; // trailing");
+    }
+
+    #[test]
+    fn line_suffix_boundary_after_expanded_break() {
+        let printed = format(&group(&format_args![
+            token("with"),
+            soft_line_break_or_space(),
+            fits_expanded(&group(&format_args![
+                token("items["),
+                line_suffix(&token("  # comment"), 11),
+                expand_parent(),
+                soft_block_indent(&format_args![
+                    token("1"),
+                    line_suffix_boundary(),
+                    token(":")
+                ]),
+                token("]"),
+            ])),
+        ]));
+
+        assert_eq!(printed.as_code(), "with items[  # comment\n  1:\n]");
     }
 
     #[test]

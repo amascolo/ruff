@@ -5,6 +5,7 @@ use std::path::Path;
 use ruff_db::diagnostic::Diagnostic;
 use ruff_db::panic::catch_unwind;
 use ruff_diagnostics::{Applicability, Fix};
+use ruff_linter::FixAvailability;
 use ruff_linter::linter::{ParseSource, lint_fix, lint_only};
 use ruff_linter::package::PackageRoot;
 use ruff_linter::packaging::detect_package_root;
@@ -59,6 +60,28 @@ pub(super) fn lint(code: &str, path: &Path, settings: &LinterSettings) -> Vec<Di
     .diagnostics
 }
 
+fn fix_loop(
+    code: &str,
+    path: &Path,
+    settings: &LinterSettings,
+    safety: Applicability,
+) -> anyhow::Result<(Vec<Diagnostic>, String)> {
+    let input = source(code, path);
+    let output = lint_fix(
+        path,
+        package(path, settings),
+        Noqa::Enabled,
+        UnsafeFixes::from(safety.is_unsafe()),
+        settings,
+        &input,
+        PySourceType::from(path),
+    )?;
+    Ok((
+        output.result.diagnostics,
+        output.transformed.source_code().to_owned(),
+    ))
+}
+
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Kind {
     Panic(&'static str, String),
@@ -67,6 +90,9 @@ pub(super) enum Kind {
     InvalidOutput(Applicability, String),
     InvalidEdit(Applicability, String),
     NoChange,
+    FixAvailability,
+    FixLoopError(Applicability),
+    NonConvergent(Applicability),
     Comment,
     LineEndings,
 }
@@ -112,12 +138,22 @@ pub(super) fn check(rule: Rule, path: &Path, settings: &LinterSettings, code: &s
         return result;
     }
     result.valid = true;
+    let mut loops = BTreeMap::new();
     for diagnostic in before.iter().filter(|d| d.name() == rule.name().as_str()) {
         result.hit = true;
-        let Some(fix) = diagnostic
+        let fix = diagnostic
             .fix()
-            .filter(|fix| fix.applies(Applicability::Unsafe))
-        else {
+            .filter(|fix| fix.applies(Applicability::Unsafe));
+        if matches!(
+            (rule.fixable(), fix),
+            (FixAvailability::None, Some(_)) | (FixAvailability::Always, None)
+        ) {
+            result.findings.insert(
+                Kind::FixAvailability,
+                format!("{} {}", diagnostic.headline_message(), rule.fixable()),
+            );
+        }
+        let Some(fix) = fix else {
             continue;
         };
         result.fixes += 1;
@@ -130,39 +166,57 @@ pub(super) fn check(rule: Rule, path: &Path, settings: &LinterSettings, code: &s
             continue;
         };
         let safety = fix.applicability();
-        let kind = if fixed == code {
-            Kind::NoChange
-        } else if let Some(error) = after.iter().find(|d| invalid(d)) {
-            let message = error.headline_message().to_owned();
-            // Ruff reverts parse errors, but some errors are only detected after parsing.
-            if parse_module(&fixed).is_ok()
-                && let Some(Some(output)) = result.attempt("fix loop", code, || {
-                    let input = source(code, path);
-                    let output = lint_fix(
-                        path,
-                        package(path, settings),
-                        Noqa::Enabled,
-                        UnsafeFixes::from(safety.is_unsafe()),
-                        settings,
-                        &input,
-                        PySourceType::from(path),
-                    )
-                    .ok()?;
-                    output
-                        .result
-                        .diagnostics
-                        .iter()
-                        .any(|d| invalid(d) && d.headline_message() == message)
-                        .then(|| output.transformed.source_code().to_owned())
-                })
+        if fixed == code {
+            result.findings.insert(Kind::NoChange, format!("{fix:?}"));
+            continue;
+        }
+        let error = after.iter().find(|d| invalid(d));
+        let count = |diagnostics: &[Diagnostic]| {
+            diagnostics
+                .iter()
+                .filter(|d| d.name() == rule.name().as_str() && d.has_applicable_fix(safety))
+                .count()
+        };
+        // Ruff rolls back parse errors. Check other errors and edits that don't reduce the fix count.
+        let check_loop = if error.is_some() {
+            parse_module(&fixed).is_ok()
+        } else {
+            count(&after) >= count(&before)
+        };
+        if check_loop
+            && let Some(outcome) = loops.entry(safety).or_insert_with(|| {
+                result.attempt("fix loop", code, || fix_loop(code, path, settings, safety))
+            })
+        {
+            let (remaining, output) = match outcome {
+                Ok(output) => output,
+                Err(err) => {
+                    result
+                        .findings
+                        .insert(Kind::FixLoopError(safety), err.to_string());
+                    continue;
+                }
+            };
+            if count(remaining) > 0 {
+                result.findings.insert(
+                    Kind::NonConvergent(safety),
+                    format!("fix loop -> {output:?}"),
+                );
+            }
+            if let Some(error) = error
+                && remaining
+                    .iter()
+                    .any(|d| invalid(d) && d.headline_message() == error.headline_message())
             {
                 result.findings.insert(
-                    Kind::InvalidOutput(safety, message),
+                    Kind::InvalidOutput(safety, error.headline_message().to_owned()),
                     format!("fix loop -> {output:?}"),
                 );
                 continue;
             }
-            Kind::InvalidEdit(safety, message)
+        }
+        let kind = if let Some(error) = error {
+            Kind::InvalidEdit(safety, error.headline_message().to_owned())
         } else if safety.is_safe()
             && !fixed.contains("# witness")
             && fix
@@ -248,9 +302,26 @@ fn spans(
 
 #[cfg(test)]
 mod tests {
-    use ruff_diagnostics::{Edit, Fix};
+    use std::path::Path;
 
-    use super::apply;
+    use ruff_diagnostics::{Edit, Fix};
+    use ruff_linter::registry::Rule;
+    use ruff_linter::settings::LinterSettings;
+
+    use super::{apply, check};
+
+    #[test]
+    fn nested_tuples_can_take_multiple_passes() {
+        let rule = Rule::RedundantTupleInExceptionHandler;
+        let settings = LinterSettings {
+            rules: [rule].into_iter().collect(),
+            ..LinterSettings::default()
+        };
+        let code = "try:\n    pass\nexcept ((ValueError,),):\n    pass\n";
+        let result = check(rule, Path::new("example.py"), &settings, code);
+        assert_eq!(result.fixes, 1);
+        assert!(result.findings.is_empty(), "{:?}", result.findings);
+    }
 
     #[test]
     fn multi_edit_uses_original_byte_offsets() {

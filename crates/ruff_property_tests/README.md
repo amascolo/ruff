@@ -44,10 +44,17 @@ A hit means the rule fired somewhere in the changed file. The budget includes re
 repeated attempts. The runner counts each mutation edit once per seed and preview mode.
 It checks unmodified examples separately when sampled and excludes them from the counts.
 
-The runner applies each safe or unsafe fix independently. It skips display-only suggestions.
-`InvalidEdit` means a proposed edit introduced a syntax diagnostic. `InvalidOutput` means the
-same error also survived Ruff's iterative fix loop. A panic, bad edit range, unchanged fix or
-invalid fix causes a nonzero exit after the run. Differences between LF and CRLF diagnostic
+The runner compares each diagnostic with the rule's declared fix availability and applies
+each safe or unsafe fix independently. It skips display-only suggestions. `InvalidEdit` means
+a proposed edit introduced a syntax diagnostic. `InvalidOutput` means the same error also
+survived Ruff's iterative fix loop.
+
+When a single fix leaves at least as many applicable fixes for the rule, the runner also
+tries the full fix loop. It reports `FixLoopError` if Ruff rejects the result and
+`NonConvergent` if an applicable fix remains. This can miss loops that start after the
+number of fixes decreases.
+
+Failures cause a nonzero exit after the run. Differences between LF and CRLF diagnostic
 ranges and lost marker comments are flagged for review. These checks can miss incorrect
 diagnostics and behavior changes that leave the source syntactically valid.
 

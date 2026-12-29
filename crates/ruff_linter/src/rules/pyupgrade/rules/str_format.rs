@@ -6,7 +6,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::helpers::contains_effect;
 use ruff_python_ast::str::{leading_quote, trailing_quote};
-use ruff_python_ast::token::TokenKind;
+use ruff_python_ast::token::{TokenKind, parenthesized_range};
 use ruff_python_ast::{self as ast, Expr, Keyword, StringFlags};
 use ruff_python_literal::format::{
     FieldName, FieldNamePart, FieldType, FormatPart, FormatString, FromTemplate,
@@ -472,6 +472,15 @@ pub(crate) fn str_format(checker: &Checker, call: &ast::ExprCall, summary: &Form
         prev_end = range.end();
     }
     contents.push_str(checker.locator().slice(TextRange::new(prev_end, end)));
+
+    // In `("{}".format)(x)`, the closing parenthesis follows the method name.
+    if let Some(range) = parenthesized_range((&call.func).into(), call.into(), checker.tokens()) {
+        contents.push_str(
+            checker
+                .locator()
+                .slice(TextRange::new(call.func.end(), range.end())),
+        );
+    }
 
     // If necessary, add a space between any leading keyword (`return`, `yield`, `assert`, etc.)
     // and the string. For example, `return"foo"` is valid, but `returnf"foo"` is not.

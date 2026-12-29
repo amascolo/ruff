@@ -178,6 +178,58 @@ help: Convert to f-string
 
 <!-- fmt:on -->
 
+## Parenthesized format method
+
+The fix keeps the closing parentheses after `.format` and any comments between the method name and
+those parentheses.
+
+<!-- fmt:off -->
+
+```py
+x = ((("" "{}").format))(value)  # snapshot: str-format
+```
+
+```snapshot
+error[UP032]: Use f-string instead of `format` call
+ --> src/mdtest_snippet.py:1:5
+  |
+1 | x = ((("" "{}").format))(value)  # snapshot: str-format
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Convert to f-string
+  |
+  - x = ((("" "{}").format))(value)  # snapshot: str-format
+1 + x = ((("" f"{value}")))  # snapshot: str-format
+2 | send((  # snapshot: str-format
+  |
+```
+
+```py
+send((  # snapshot: str-format
+    "Hello, {}!".format  # Greeting
+)(name), 2)
+```
+
+```snapshot
+error[UP032]: Use f-string instead of `format` call
+ --> src/mdtest_snippet.py:2:6
+  |
+2 |   send((  # snapshot: str-format
+  |  ______^
+3 | |     "Hello, {}!".format  # Greeting
+4 | | )(name), 2)
+  | |_______^
+help: Convert to f-string
+  |
+2 | send((  # snapshot: str-format
+  -     "Hello, {}!".format  # Greeting
+  - )(name), 2)
+3 +     f"Hello, {name}!"  # Greeting
+4 + ), 2)
+  |
+```
+
+<!-- fmt:on -->
+
 ## Format strings with no equivalent f-string are skipped
 
 Some `str.format` calls parse fine but have no f-string that behaves the same, so UP032 leaves them

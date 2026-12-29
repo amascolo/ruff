@@ -194,8 +194,14 @@ fn extract_noqa_line_for(tokens: &Tokens, locator: &Locator, indexer: &Indexer) 
     if let Some(mapping) = shebang_mapping {
         mappings.push_mapping(mapping);
     }
+    let first_line_start = locator.bom_start_offset();
     for mapping in all_mappings {
-        mappings.push_mapping(mapping);
+        // File-level diagnostics start at offset zero, before any BOM.
+        if mapping.start() == first_line_start {
+            mappings.push_mapping(TextRange::up_to(mapping.end()));
+        } else {
+            mappings.push_mapping(mapping);
+        }
     }
 
     mappings
@@ -523,6 +529,17 @@ z = f'another but {t'nested but {f'still single line'} nested'}'
         assert_eq!(
             noqa_mappings(contents),
             NoqaMapping::from_iter([TextRange::new(TextSize::from(0), TextSize::from(6))])
+        );
+
+        assert_eq!(
+            noqa_mappings("\u{feff}x = \\\n    1").resolve(TextSize::new(0)),
+            TextSize::new(9)
+        );
+
+        // The final whitespace-only line has no following token.
+        assert_eq!(
+            noqa_mappings("pass\n  \\\n    "),
+            NoqaMapping::from_iter([TextRange::new(TextSize::new(5), TextSize::new(9))])
         );
 
         let contents = r"from foo import \

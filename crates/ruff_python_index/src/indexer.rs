@@ -30,34 +30,33 @@ pub struct Indexer {
 
 impl Indexer {
     pub fn from_tokens(tokens: &Tokens, source: &str) -> Self {
-        assert!(TextSize::try_from(source.len()).is_ok());
+        let source_end = TextSize::of(source);
 
         let mut interpolated_string_ranges_builder = InterpolatedStringRangesBuilder::default();
         let mut multiline_ranges_builder = MultilineRangesBuilder::default();
         let mut continuation_lines = Vec::new();
         let mut comment_ranges = Vec::new();
 
-        // Token, end
+        let mut tokens = tokens.iter();
         let mut prev_end = TextSize::default();
-        let mut line_start = TextSize::default();
+        let mut line_start = source.bom_start_offset();
 
-        for token in tokens {
-            let token_start = token.start();
+        loop {
+            // The token stream omits EndOfFile, so scan trailing trivia after the last token.
+            let token = tokens.next();
+            let token_start = token.map_or(source_end, Ranged::start);
 
             if prev_end != token_start {
                 let trivia = &source[TextRange::new(prev_end, token_start)];
 
-                // Get the trivia between the previous and the current token and detect any
-                // newlines. This is necessary because `RustPython` doesn't emit `[Tok::Newline]`
-                // tokens between any two tokens that form a continuation. That's why we have to
-                // extract the newlines "manually".
+                // Explicit continuations have no newline token, so detect them in the trivia.
                 for (index, text) in trivia.match_indices(['\n', '\r']) {
                     if text == "\r" && trivia.as_bytes().get(index + 1) == Some(&b'\n') {
                         continue;
                     }
                     continuation_lines.push(line_start);
 
-                    // SAFETY: Safe because of the len assertion at the top of the function.
+                    // The index is bounded by the source length, which fits in a TextSize.
                     #[expect(clippy::cast_possible_truncation)]
                     {
                         line_start = prev_end + TextSize::new((index + 1) as u32);
@@ -65,6 +64,9 @@ impl Indexer {
                 }
             }
 
+            let Some(token) = token else {
+                break;
+            };
             match token.kind() {
                 TokenKind::Newline | TokenKind::NonLogicalNewline => {
                     line_start = token.end();
@@ -240,7 +242,25 @@ mod tests {
     }
 
     #[test]
+    fn continuations_in_trailing_trivia() {
+        let source = "# comment \\\r\n\\\r\n  \\\r\n\t";
+        assert_eq!(
+            new_indexer(source).continuation_line_starts(),
+            [
+                TextSize::new(13), // row 2
+                TextSize::new(16), // row 3
+            ]
+        );
+    }
+
+    #[test]
     fn continuation() {
+        let contents = "\u{feff}x = \\\n    1";
+        assert_eq!(
+            new_indexer(contents).continuation_line_starts(),
+            [TextSize::new(3)]
+        );
+
         let contents = r"x = 1";
         assert_eq!(new_indexer(contents).continuation_line_starts(), &[]);
 

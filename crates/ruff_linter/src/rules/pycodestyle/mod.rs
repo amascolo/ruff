@@ -18,10 +18,32 @@ mod tests {
     use crate::registry::Rule;
     use crate::rules::{isort, pycodestyle};
     use crate::settings::types::PreviewMode;
-    use crate::test::{assert_notebook_path, test_path, test_resource_path};
-    use crate::{assert_diagnostics, settings};
+    use crate::source_kind::SourceKind;
+    use crate::test::{assert_notebook_path, test_contents, test_path, test_resource_path};
+    use crate::{Applicability, Fix, assert_diagnostics, settings};
 
     use super::settings::Settings;
+
+    #[test_case("  \\\n    ", ""; "no tokens")]
+    #[test_case("\u{feff}\\\n    ", "\u{feff}"; "leading BOM")]
+    #[test_case("pass\r\n  \\\r\n    ", "pass\r\n"; "after a statement")]
+    fn blank_line_after_continuation_at_eof(code: &str, expected: &str) {
+        let source = SourceKind::Python {
+            code: code.to_string(),
+            is_stub: false,
+        };
+        let (diagnostics, fixed) = test_contents(
+            &source,
+            Path::new("example.py"),
+            &settings::LinterSettings::for_rule(Rule::BlankLineWithWhitespace),
+        );
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(
+            diagnostics[0].fix().map(Fix::applicability),
+            Some(Applicability::Safe)
+        );
+        assert_eq!(fixed.source_code(), expected);
+    }
 
     // E741 is disapplied for `.pyi` files (see #13119 for rationale);
     // this fixture tests that we emit no errors there

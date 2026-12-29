@@ -4,7 +4,8 @@ use anyhow::{Context, Result};
 
 use ruff_python_ast::AnyNodeRef;
 use ruff_python_ast::name::Name;
-use ruff_python_ast::token::{self, Tokens, parenthesized_range};
+use ruff_python_ast::token::{self, TokenKind, Tokens, parenthesized_range};
+use ruff_python_ast::whitespace::logical_indentation;
 use ruff_python_ast::{self as ast, Arguments, Expr, ExprList, Parameters, Stmt};
 use ruff_python_codegen::Stylist;
 use ruff_python_index::Indexer;
@@ -18,6 +19,7 @@ use ruff_text_size::{Ranged, TextLen, TextRange, TextSize};
 
 use crate::Edit;
 use crate::Locator;
+use crate::checkers::ast::Checker;
 use crate::cst::matchers::{match_function_def, match_indented_block, match_statement};
 use crate::fix::codemods;
 use crate::fix::codemods::CodegenStylist;
@@ -427,6 +429,41 @@ pub(crate) fn fresh_binding_name(semantic: &SemanticModel<'_>, base: &str) -> Na
         }
         index += 1;
     }
+}
+
+/// The indentation of a statement, including any leading line continuations.
+pub(crate) struct StatementIndentation<'a> {
+    pub(crate) start: TextSize,
+    /// The whitespace that determines the block level, without continuations.
+    pub(crate) effective: &'a str,
+    /// The prefix for a sibling statement, preserving continuations when tabs require them.
+    pub(crate) for_insertion: &'a str,
+}
+
+/// Return the indentation if the statement starts a logical line.
+pub(crate) fn statement_indentation<'a>(
+    checker: &Checker<'a>,
+    start: TextSize,
+) -> Option<StatementIndentation<'a>> {
+    let line_start = match checker.tokens().before(start).last() {
+        Some(token) if token.kind() == TokenKind::Indent => token.start(),
+        Some(token) if token.kind().is_any_newline() => token.end(),
+        None => checker.source().bom_start_offset(),
+        _ => return None,
+    };
+    let prefix = checker.locator().slice(TextRange::new(line_start, start));
+    let effective = logical_indentation(prefix);
+    // CPython can reject matching tabs if only one line has a leading continuation.
+    let for_insertion = if effective.contains('\t') {
+        prefix
+    } else {
+        effective
+    };
+    Some(StatementIndentation {
+        start: line_start,
+        effective,
+        for_insertion,
+    })
 }
 
 /// Safely adjust the indentation of the indented block at [`TextRange`].

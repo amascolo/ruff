@@ -472,12 +472,15 @@ fn is_noreturn_func(func: &Expr, semantic: &SemanticModel) -> bool {
         || semantic.match_typing_qualified_name(&qualified_name, "Never")
 }
 
-fn add_return_none(checker: &Checker, stmt: &Stmt, range: TextRange) {
-    let mut diagnostic = checker.report_diagnostic(ImplicitReturn, range);
-    if let Some(indent) = indentation(checker.source(), stmt) {
+fn add_return_none(checker: &Checker, function_def: &ast::StmtFunctionDef, stmt: &Stmt) {
+    let mut diagnostic = checker.report_diagnostic(ImplicitReturn, function_def.range());
+    // The last statement can follow a semicolon on a continued line.
+    if let Some(first) = function_def.body.first()
+        && let Some(indent) = edits::statement_indentation(checker, first.start())
+    {
         let mut content = String::new();
         content.push_str(checker.stylist().line_ending().as_str());
-        content.push_str(indent);
+        content.push_str(indent.for_insertion);
         content.push_str("return None");
         diagnostic.set_fix(Fix::unsafe_edit(Edit::insertion(
             content,
@@ -549,7 +552,7 @@ fn has_implicit_return(checker: &Checker, stmt: &Stmt) -> bool {
 /// RET503
 fn implicit_return(checker: &Checker, function_def: &ast::StmtFunctionDef, stmt: &Stmt) {
     if has_implicit_return(checker, stmt) {
-        add_return_none(checker, stmt, function_def.range());
+        add_return_none(checker, function_def, stmt);
     }
 }
 

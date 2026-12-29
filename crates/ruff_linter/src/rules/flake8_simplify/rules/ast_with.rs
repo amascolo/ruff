@@ -184,11 +184,7 @@ pub(crate) fn multiple_with_statements(
         .intersects(TextRange::new(with_stmt.start(), with_stmt.body[0].start()))
     {
         diagnostic.try_set_optional_fix(|| {
-            match fix_with::fix_multiple_with_statements(
-                checker.locator(),
-                checker.stylist(),
-                with_stmt,
-            ) {
+            match fix_with::fix_multiple_with_statements(checker, with_stmt) {
                 Ok(edit) => {
                     if edit.content().is_none_or(|content| {
                         fits(

@@ -1,5 +1,5 @@
 use ruff_python_trivia::{PythonWhitespace, indentation_at_offset, is_python_whitespace};
-use ruff_source_file::{LineRanges, UniversalNewlineIterator};
+use ruff_source_file::{LineRanges, UniversalNewlineIterator, UniversalNewlines};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
 use crate::Stmt;
@@ -11,6 +11,16 @@ where
     T: Ranged,
 {
     indentation_at_offset(located.start(), source)
+}
+
+/// Extract the indentation from the whitespace at the start of a logical line.
+pub fn logical_indentation(prefix: &str) -> &str {
+    // Like the lexer, use the first nonzero indentation across explicit continuations.
+    prefix
+        .universal_newlines()
+        .map(|line| line.as_str().trim_end_matches('\\'))
+        .find(|indent| !indent.is_empty() && !indent.ends_with('\x0C'))
+        .unwrap_or_default()
 }
 
 /// Return the end offset at which the empty lines following a statement.

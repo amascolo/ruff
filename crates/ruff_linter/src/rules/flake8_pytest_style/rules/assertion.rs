@@ -11,23 +11,22 @@ use libcst_native::{
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::helpers::Truthiness;
 use ruff_python_ast::token::parenthesized_range;
+use ruff_python_ast::visitor;
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::{
     self as ast, AnyNodeRef, Arguments, BoolOp, ExceptHandler, Expr, Keyword, Stmt, UnaryOp,
 };
-use ruff_python_ast::{visitor, whitespace};
-use ruff_python_codegen::Stylist;
 use ruff_python_semantic::{Binding, BindingKind};
 use ruff_source_file::LineRanges;
-use ruff_text_size::Ranged;
+use ruff_text_size::{Ranged, TextRange};
 
-use crate::Locator;
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
 use crate::cst::helpers::negate;
 use crate::cst::matchers::match_indented_block;
 use crate::cst::matchers::match_module;
 use crate::fix::codemods::CodegenStylist;
+use crate::fix::edits::statement_indentation;
 use crate::importer::ImportRequest;
 use crate::preview::is_fix_pytest_composite_assertion_enabled;
 use crate::{Applicability, Edit, Fix, FixAvailability, Violation};
@@ -730,13 +729,17 @@ fn parenthesize<'a>(expression: &Expression<'a>, parent: &Expression<'a>) -> Exp
 
 /// Replace composite condition `assert a == "hello" and b == "world"` with two statements
 /// `assert a == "hello"` and `assert b == "world"`.
-fn fix_composite_condition(stmt: &Stmt, locator: &Locator, stylist: &Stylist) -> Result<Edit> {
+fn fix_composite_condition(checker: &Checker, stmt: &Stmt) -> Result<Edit> {
+    let locator = checker.locator();
+    let stylist = checker.stylist();
+
     // Infer the indentation of the outer block.
-    let outer_indent = whitespace::indentation(locator.contents(), stmt)
+    let indent = statement_indentation(checker, stmt.start())
         .context("Unable to fix multiline statement")?;
+    let outer_indent = indent.effective;
 
     // Extract the module text.
-    let contents = locator.lines_str(stmt.range());
+    let contents = locator.slice(TextRange::new(stmt.start(), locator.line_end(stmt.end())));
 
     // If the block is indented, "embed" it in a function definition, to preserve
     // indentation while retaining valid source code. (We'll strip the prefix later
@@ -745,7 +748,7 @@ fn fix_composite_condition(stmt: &Stmt, locator: &Locator, stylist: &Stylist) ->
         Cow::Borrowed(contents)
     } else {
         Cow::Owned(format!(
-            "def f():{}{contents}",
+            "def f():{}{outer_indent}{contents}",
             stylist.line_ending().as_str()
         ))
     };
@@ -763,7 +766,7 @@ fn fix_composite_condition(stmt: &Stmt, locator: &Locator, stylist: &Stylist) ->
         };
 
         let indented_block = match_indented_block(&mut embedding.body)?;
-        indented_block.indent = Some(outer_indent);
+        indented_block.indent = Some(indent.for_insertion);
 
         &mut indented_block.body
     };
@@ -837,7 +840,7 @@ fn fix_composite_condition(stmt: &Stmt, locator: &Locator, stylist: &Stylist) ->
             .to_string()
     };
 
-    let range = locator.full_lines_range(stmt.range());
+    let range = TextRange::new(indent.start, locator.full_line_end(stmt.end()));
 
     Ok(Edit::range_replacement(contents, range))
 }
@@ -856,7 +859,7 @@ pub(crate) fn composite_condition(checker: &Checker, stmt: &Stmt, test: &Expr, m
                 .in_multi_statement_line(stmt, checker.source())
         {
             diagnostic.try_set_fix(|| {
-                fix_composite_condition(stmt, checker.locator(), checker.stylist()).map(|edit| {
+                fix_composite_condition(checker, stmt).map(|edit| {
                     let applicability =
                         if preview_fix && !checker.comment_ranges().intersects(edit.range()) {
                             Applicability::Safe

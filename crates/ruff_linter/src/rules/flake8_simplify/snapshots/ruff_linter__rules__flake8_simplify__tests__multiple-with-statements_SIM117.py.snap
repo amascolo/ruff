@@ -1,0 +1,85 @@
+---
+source: crates/ruff_linter/src/rules/flake8_simplify/mod.rs
+---
+SIM117 [*] Use a single `with` statement with multiple contexts instead of nested `with` statements
+ --> SIM117.py:3:3
+  |
+1 |   def nested(x):
+2 |       \
+3 | /   with A():
+4 | |         with B():
+  | |_________________^
+5 |               if x:
+6 |                   print(x)
+  |
+help: Combine `with` statements
+  |
+1 | def nested(x):
+  -     \
+  -   with A():
+  -         with B():
+  -             if x:
+  -                 print(x)
+2 +     with A(), B():
+3 +         if x:
+4 +             print(x)
+5 |
+  |
+
+SIM117 Use a single `with` statement with multiple contexts instead of nested `with` statements
+  --> SIM117.py:10:5
+   |
+ 9 |   async def f():
+10 | /     with A():
+11 | |         with B():
+   | |_________________^
+12 |                \
+13 |       async with C():
+   |
+help: Combine `with` statements
+
+SIM117 [*] Use a single `with` statement with multiple contexts instead of nested `with` statements
+  --> SIM117.py:13:5
+   |
+11 |           with B():
+12 |                \
+13 | /     async with C():
+14 | |                 async with D():
+   | |_______________________________^
+15 |                       pass
+   |
+help: Combine `with` statements
+   |
+11 |         with B():
+   -              \
+   -     async with C():
+   -                 async with D():
+   -                     pass
+12 +              async with C(), D():
+13 +                  pass
+14 |
+   |
+
+SIM117 Use a single `with` statement with multiple contexts instead of nested `with` statements
+  --> SIM117.py:19:5
+   |
+18 |   def continued_dedent(x):
+19 | /     with A():
+20 | |         with B():
+   | |_________________^
+21 |               if x:
+22 |                   print(x)
+   |
+help: Combine `with` statements
+
+SIM117 Use a single `with` statement with multiple contexts instead of nested `with` statements
+  --> SIM117.py:29:5
+   |
+27 |   def tab_indented():
+28 |       \
+29 | /     with A():
+30 | |             with B():
+   | |_____________________^
+31 |                   pass
+   |
+help: Combine `with` statements

@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 use ruff_python_ast::str::Quote;
 use ruff_python_ast::token::{Token, TokenKind, Tokens};
+use ruff_python_ast::whitespace::logical_indentation;
 use ruff_source_file::{LineEnding, LineRanges, find_newline};
 use ruff_text_size::Ranged;
 
@@ -101,7 +102,7 @@ fn detect_indentation(tokens: &[Token], source: &str) -> Indentation {
     });
 
     if let Some(indent_range) = indent_range {
-        let mut whitespace = &source[indent_range];
+        let mut whitespace = logical_indentation(&source[indent_range]);
         // https://docs.python.org/3/reference/lexical_analysis.html#indentation
         // > A formfeed character may be present at the start of the line; it will be ignored for
         // > the indentation calculations above. Formfeed characters occurring elsewhere in the
@@ -253,6 +254,18 @@ class FormFeedIndent:
         let parsed = parse_module(contents).unwrap();
         let stylist = Stylist::from_tokens(parsed.tokens(), contents);
         assert_eq!(stylist.indentation(), &Indentation(" ".to_string()));
+    }
+
+    #[test]
+    fn indent_across_continuations() {
+        let contents = r"if True:
+\
+    \
+  pass
+";
+        let parsed = parse_module(contents).unwrap();
+        let stylist = Stylist::from_tokens(parsed.tokens(), contents);
+        assert_eq!(stylist.indentation().as_str(), "    ");
     }
 
     #[test]

@@ -77,3 +77,22 @@ def test_comments():
         # comment
         something and something_else
     )
+
+
+def test_config(config):
+    if config is not None:
+        \
+    assert config.name and config.path
+
+
+def test_negated():
+    \
+        \
+assert not (something or something_else)
+
+
+def test_tabs():
+	\
+    assert x and y
+	\
+    assert z

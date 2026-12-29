@@ -2,29 +2,53 @@ use anyhow::{Result, bail};
 use libcst_native::{CompoundStatement, Statement, Suite, With};
 
 use ruff_python_ast as ast;
-use ruff_python_ast::whitespace;
-use ruff_python_codegen::Stylist;
+use ruff_python_ast::token::TokenKind;
 use ruff_source_file::LineRanges;
-use ruff_text_size::Ranged;
+use ruff_text_size::{Ranged, TextRange};
 
 use crate::Edit;
-use crate::Locator;
+use crate::checkers::ast::Checker;
 use crate::cst::matchers::{match_function_def, match_indented_block, match_statement, match_with};
 use crate::fix::codemods::CodegenStylist;
+use crate::fix::edits::statement_indentation;
 
 /// (SIM117) Convert `with a: with b:` to `with a, b:`.
 pub(crate) fn fix_multiple_with_statements(
-    locator: &Locator,
-    stylist: &Stylist,
+    checker: &Checker,
     with_stmt: &ast::StmtWith,
 ) -> Result<Edit> {
+    let locator = checker.locator();
+    let stylist = checker.stylist();
+
     // Infer the indentation of the outer block.
-    let Some(outer_indent) = whitespace::indentation(locator.contents(), with_stmt) else {
+    let Some(indent) = statement_indentation(checker, with_stmt.start()) else {
         bail!("Unable to fix multiline statement");
     };
+    let outer_indent = indent.effective;
+    // Appending whitespace after a continuation won't indent the nested body.
+    if indent.for_insertion != outer_indent {
+        bail!("Cannot preserve continued tab indentation");
+    }
+
+    // LibCST ignores dedents on lines that start with a continuation.
+    if checker
+        .tokens()
+        .in_range(with_stmt.range())
+        .iter()
+        .any(|token| {
+            token.kind() == TokenKind::Dedent
+                && checker
+                    .indexer()
+                    .preceded_by_continuations(token.start(), checker.source())
+                    .is_some()
+        })
+    {
+        bail!("Cannot preserve a continued dedent");
+    }
 
     // Extract the module text.
-    let contents = locator.lines_str(with_stmt.range());
+    let end = locator.line_end(with_stmt.end());
+    let contents = locator.slice(TextRange::new(with_stmt.start(), end));
 
     // If the block is indented, "embed" it in a function definition, to preserve
     // indentation while retaining valid source code. (We'll strip the prefix later
@@ -32,7 +56,10 @@ pub(crate) fn fix_multiple_with_statements(
     let module_text = if outer_indent.is_empty() {
         contents.to_string()
     } else {
-        format!("def f():{}{contents}", stylist.line_ending().as_str())
+        format!(
+            "def f():{}{outer_indent}{contents}",
+            stylist.line_ending().as_str()
+        )
     };
 
     // Parse the CST.
@@ -84,7 +111,7 @@ pub(crate) fn fix_multiple_with_statements(
             .to_string()
     };
 
-    let range = locator.lines_range(with_stmt.range());
+    let range = TextRange::new(indent.start, end);
 
     Ok(Edit::range_replacement(contents, range))
 }

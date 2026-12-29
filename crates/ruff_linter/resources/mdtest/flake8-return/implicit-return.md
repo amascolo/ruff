@@ -934,3 +934,111 @@ note: This is an unsafe fix and may change runtime behavior
 ```
 
 <!-- fmt:on -->
+
+## Indentation across line continuations
+
+The inserted return lines up with the indentation before the backslash, even when the
+`if` keyword lines up with its body or the last statement follows a semicolon.
+
+<!-- markdownlint-disable MD010 -->
+
+<!-- fmt:off -->
+
+```py
+def positive(x):  # snapshot: implicit-return
+    \
+        if x > 0:
+        return 1
+
+
+def negative(x):  # snapshot: implicit-return
+    \
+  if x < 0:
+        return -1
+
+
+def multiple_statements(x):  # snapshot: implicit-return
+    if x:
+        return 1
+    y = 1; \
+        print(y)
+
+
+def tab_indented(x):  # snapshot: implicit-return
+	\
+    print(x)
+	\
+    if x: return 1
+```
+
+<!-- fmt:on -->
+
+```snapshot
+error[RET503]: Missing explicit `return` at the end of function able to return non-`None` value
+ --> src/mdtest_snippet.py:1:1
+  |
+1 | / def positive(x):  # snapshot: implicit-return
+2 | |     \
+3 | |         if x > 0:
+4 | |         return 1
+  | |________________^
+help: Add explicit `return` statement
+  |
+4 |         return 1
+5 +     return None
+6 |
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[RET503]: Missing explicit `return` at the end of function able to return non-`None` value
+  --> src/mdtest_snippet.py:7:1
+   |
+ 7 | / def negative(x):  # snapshot: implicit-return
+ 8 | |     \
+ 9 | |   if x < 0:
+10 | |         return -1
+   | |_________________^
+help: Add explicit `return` statement
+   |
+10 |         return -1
+11 +     return None
+12 |
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+error[RET503]: Missing explicit `return` at the end of function able to return non-`None` value
+  --> src/mdtest_snippet.py:13:1
+   |
+13 | / def multiple_statements(x):  # snapshot: implicit-return
+14 | |     if x:
+15 | |         return 1
+16 | |     y = 1; \
+17 | |         print(y)
+   | |________________^
+help: Add explicit `return` statement
+   |
+17 |         print(y)
+18 +     return None
+19 |
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+error[RET503]: Missing explicit `return` at the end of function able to return non-`None` value
+  --> src/mdtest_snippet.py:20:1
+   |
+20 | / def tab_indented(x):  # snapshot: implicit-return
+21 | |     \
+22 | |     print(x)
+23 | |     \
+24 | |     if x: return 1
+   | |__________________^
+help: Add explicit `return` statement
+   |
+24 |     if x: return 1
+25 + 	\
+26 +     return None
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- markdownlint-enable MD010 -->

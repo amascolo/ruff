@@ -1,6 +1,5 @@
 ---
 source: crates/ruff_linter/src/rules/flake8_pytest_style/mod.rs
-assertion_line: 358
 ---
 PT018 [*] Assertion should be broken down into multiple parts
   --> PT018.py:14:5
@@ -394,3 +393,61 @@ PT018 Assertion should be broken down into multiple parts
 79 | |     )
    | |_____^
 help: Break down assertion into multiple parts
+
+PT018 [*] Assertion should be broken down into multiple parts
+  --> PT018.py:85:5
+   |
+83 |     if config is not None:
+84 |         \
+85 |     assert config.name and config.path
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Break down assertion into multiple parts
+   |
+83 |     if config is not None:
+   -         \
+   -     assert config.name and config.path
+84 +         assert config.name
+85 +         assert config.path
+86 |
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+PT018 [*] Assertion should be broken down into multiple parts
+  --> PT018.py:91:1
+   |
+89 |     \
+90 |         \
+91 | assert not (something or something_else)
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Break down assertion into multiple parts
+   |
+88 | def test_negated():
+   -     \
+   -         \
+   - assert not (something or something_else)
+89 +     assert not something
+90 +     assert not something_else
+91 |
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+PT018 [*] Assertion should be broken down into multiple parts
+  --> PT018.py:96:5
+   |
+94 | def test_tabs():
+95 |     \
+96 |     assert x and y
+   |     ^^^^^^^^^^^^^^
+97 |     \
+98 |     assert z
+   |
+help: Break down assertion into multiple parts
+   |
+95 | 	\
+   -     assert x and y
+96 +     assert x
+97 + 	\
+98 +     assert y
+99 | 	\
+   |
+note: This is an unsafe fix and may change runtime behavior

@@ -499,3 +499,15 @@ list(map(lambda x: x + 10, (a := [])))
 set(map(lambda x: x + 10, (a := [])))
 dict(map(lambda x: (x, 10), (a := [])))
 ```
+
+## Assignment expressions in the lambda body
+
+Ruff leaves these calls unchanged. A comprehension cannot rebind its iteration variable with `:=`.
+Assignments to other names would bind them in the enclosing scope instead of the lambda.
+
+```py
+map(lambda x: (x := x + 1), iterable)
+set(map(lambda x: abs(x := x + 1), iterable))
+dict(map(lambda x: (x, (x := x + 1)), iterable))
+list(map(lambda x: (y := x + 1), iterable))
+```

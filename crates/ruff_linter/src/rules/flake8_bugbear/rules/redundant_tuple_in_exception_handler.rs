@@ -6,6 +6,7 @@ use ruff_text_size::Ranged;
 use crate::checkers::ast::Checker;
 use crate::codes::Category;
 use crate::fix::edits::pad;
+use crate::fix::snippet::SourceCodeSnippet;
 use crate::{AlwaysFixableViolation, Edit, Fix};
 
 /// ## What it does
@@ -43,7 +44,7 @@ use crate::{AlwaysFixableViolation, Edit, Fix};
 #[derive(ViolationMetadata)]
 #[violation_metadata(stable_since = "v0.0.89", category = Category::Complexity)]
 pub(crate) struct RedundantTupleInExceptionHandler {
-    name: String,
+    name: SourceCodeSnippet,
 }
 
 impl AlwaysFixableViolation for RedundantTupleInExceptionHandler {
@@ -53,8 +54,11 @@ impl AlwaysFixableViolation for RedundantTupleInExceptionHandler {
     }
 
     fn fix_title(&self) -> String {
-        let RedundantTupleInExceptionHandler { name } = self;
-        format!("Replace with `except {name}`")
+        if let Some(name) = self.name.full_display() {
+            format!("Replace with `except {name}`")
+        } else {
+            "Remove the single-element tuple".to_string()
+        }
     }
 }
 
@@ -81,9 +85,18 @@ pub(crate) fn redundant_tuple_in_exception_handler(checker: &Checker, handlers: 
         if elt.is_starred_expr() {
             continue;
         }
+        // Keep nested tuple parentheses so a leading unpacking star can't become `except*`.
+        let source = checker.locator().slice(elt);
+        let replacement = if matches!(elt, Expr::Named(_) | Expr::Yield(_) | Expr::YieldFrom(_))
+            || (!elt.is_tuple_expr() && source.contains(['\r', '\n']))
+        {
+            format!("({source})")
+        } else {
+            source.to_string()
+        };
         let mut diagnostic = checker.report_diagnostic(
             RedundantTupleInExceptionHandler {
-                name: checker.generator().expr(elt),
+                name: SourceCodeSnippet::from_str(&replacement),
             },
             type_.range(),
         );
@@ -103,11 +116,7 @@ pub(crate) fn redundant_tuple_in_exception_handler(checker: &Checker, handlers: 
         // parentheses.
         diagnostic.set_fix(Fix::applicable_edit(
             Edit::range_replacement(
-                pad(
-                    checker.generator().expr(elt),
-                    type_.range(),
-                    checker.locator(),
-                ),
+                pad(replacement, type_.range(), checker.locator()),
                 type_.range(),
             ),
             applicability,

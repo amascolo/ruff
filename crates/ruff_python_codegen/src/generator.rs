@@ -1474,7 +1474,13 @@ impl<'a> Generator<'a> {
         flags: AnyStringFlags,
     ) {
         let mut generator = Generator::new(self.indent, self.line_ending);
-        generator.unparse_expr(val, precedence::FORMATTED_VALUE);
+        // A bare lambda's colon starts a format specifier. Debug text keeps the parentheses.
+        let level = if val.is_lambda_expr() && debug_text.is_none() {
+            precedence::LAMBDA + 1
+        } else {
+            precedence::FORMATTED_VALUE
+        };
+        generator.unparse_expr(val, level);
         let brace = if generator.buffer.starts_with('{') {
             // put a space to avoid escaping the bracket
             "{ "
@@ -1977,6 +1983,14 @@ class Foo:
     fn raw() {
         assert_round_trip!(r#"r"a\.b""#); // https://github.com/astral-sh/ruff/issues/9663
         assert_round_trip!(r#"R"a\.b""#);
+    }
+
+    #[test]
+    fn lambda_in_replacement_field() {
+        assert_round_trip!(r#"f"{(lambda: x)}""#);
+        assert_round_trip!(r#"f"{value:{(lambda: width)}}""#);
+        assert_round_trip!(r#"f"{(lambda: x)=}""#);
+        assert_round_trip!(r#"t"{(lambda x: x)!r}""#);
     }
 
     #[test]

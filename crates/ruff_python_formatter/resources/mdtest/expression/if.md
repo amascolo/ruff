@@ -119,6 +119,49 @@ d1 = [
 ]
 ```
 
+Without enclosing parentheses, moving a comment above the keyword would split
+the conditional across statements. Keep the comment inside the operand's parentheses.
+
+```py
+a if ( # condition
+    b) else c
+
+a if b else ( # fallback
+    c if d else e)
+```
+
+```py {data-mdtest="snapshot"}
+a if (  # condition
+    b
+) else c
+
+a if b else (  # fallback
+    c if d else e
+)
+```
+
+When the conditional is enclosed, both comments can move above `if`.
+
+```py
+result = (
+    a if # outer
+    (
+        # inner
+        (b)
+    ) else c
+)
+```
+
+```py {data-mdtest="snapshot"}
+result = (
+    a
+    # outer
+    # inner
+    if (b)
+    else c
+)
+```
+
 In a chain of conditional expressions, each comment stays beside the condition it describes.
 
 ```py

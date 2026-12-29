@@ -899,6 +899,25 @@ z = (
 )
 ```
 
+Without parentheses around the whole expression, we keep comments between nested parentheses
+inside the remaining pair so the expression can continue on the next line.
+
+```py
+a % (  # divisor
+    (b))
+((a)  # dividend
+) % "b" "c" % d
+```
+
+```py {data-mdtest="snapshot"}
+a % (  # divisor
+    b
+)
+(
+    a  # dividend
+) % "b" "c" % d
+```
+
 ## Newlines inside strings
 
 Even [four levels deep](https://github.com/astral-sh/ruff/issues/7431), we can keep

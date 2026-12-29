@@ -793,7 +793,7 @@ impl<'a> Operand<'a> {
         }
     }
 
-    /// Returns `true` if the operand has any leading comments that are not trivia.
+    /// Returns `true` if the operand prints leading comments outside its parentheses.
     fn has_unparenthesized_leading_comments(&self, context: &PyFormatContext) -> bool {
         let comments = context.comments();
         let source = context.source();
@@ -804,6 +804,10 @@ impl<'a> Operand<'a> {
             Operand::Middle { expression } | Operand::Right { expression, .. } => {
                 let leading = comments.leading(*expression);
                 if context.is_expression_parenthesized((*expression).into()) {
+                    if !context.node_level().is_parenthesized() {
+                        return false;
+                    }
+
                     leading.iter().any(|comment| {
                         !comment.is_formatted()
                             && matches!(
@@ -849,6 +853,11 @@ impl<'a> Operand<'a> {
 impl Format<PyFormatContext<'_>> for Operand<'_> {
     fn fmt(&self, f: &mut Formatter<PyFormatContext<'_>>) -> FormatResult<()> {
         let expression = self.expression();
+
+        // Moving comments outside the operand's parentheses requires an enclosing continuation.
+        if !f.context().node_level().is_parenthesized() {
+            return expression.format().fmt(f);
+        }
 
         if f.context().is_expression_parenthesized(expression.into()) {
             let comments = f.context().comments().clone();

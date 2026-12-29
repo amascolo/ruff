@@ -54,20 +54,20 @@ impl FormatNodeRule<ExprIf> for FormatExprIf {
         let comments = f.context().comments().clone();
 
         let inner = format_with(|f: &mut PyFormatter| {
-            // We place `if test` and `else orelse` on a single line, so the `test` and `orelse` leading
-            // comments go on the line before the `if` or `else` instead of directly ahead `test` or
-            // `orelse`
+            // Move leading comments above the keyword to keep it next to its operand.
+            // Without enclosing parentheses, that line break would split the conditional.
+            let can_break = f.context().node_level().is_parenthesized();
             write!(
                 f,
                 [
                     body.format(),
                     in_parentheses_only_soft_line_break_or_space(),
-                    leading_comments(comments.leading(test.as_ref())),
+                    can_break.then_some(leading_comments(comments.leading(test.as_ref()))),
                     token("if"),
                     space(),
                     test.format(),
                     in_parentheses_only_soft_line_break_or_space(),
-                    leading_comments(comments.leading(orelse.as_ref())),
+                    can_break.then_some(leading_comments(comments.leading(orelse.as_ref()))),
                     token("else"),
                     space(),
                 ]

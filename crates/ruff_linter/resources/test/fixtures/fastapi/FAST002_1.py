@@ -19,3 +19,12 @@ def handler2(echo: str = Query(default="")):
 @app.get("/test")
 def handler3(echo: str = Query("123", min_length=3, max_length=50)):
     return echo
+
+
+@app.get("/search")
+def search(
+    query: str = Query((default_query := "all"), description="Search term"),
+    limit: int = Query(default_limit := 10),
+    tags: list = Query(tag for tag in ("a", "b")),
+):
+    return query, limit, tags

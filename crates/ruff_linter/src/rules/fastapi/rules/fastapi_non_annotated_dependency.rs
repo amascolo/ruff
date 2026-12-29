@@ -1,6 +1,7 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast as ast;
 use ruff_python_ast::helpers::map_callable;
+use ruff_python_edits::unwrapped_call_argument;
 use ruff_python_semantic::Modules;
 use ruff_text_size::Ranged;
 
@@ -170,14 +171,15 @@ enum FastApiDependency {
 }
 
 struct DependencyCall<'a> {
-    default_argument: ast::ArgOrKeyword<'a>,
+    call: &'a ast::ExprCall,
+    default_argument: &'a ast::Expr,
     keyword_arguments: Vec<&'a ast::Keyword>,
 }
 
 impl<'a> DependencyCall<'a> {
     fn from_expression(expr: &'a ast::Expr) -> Option<Self> {
         let call = expr.as_call_expr()?;
-        let default_argument = call.arguments.find_argument("default", 0)?;
+        let default_argument = call.arguments.find_argument_value("default", 0)?;
         let keyword_arguments = call
             .arguments
             .keywords
@@ -186,6 +188,7 @@ impl<'a> DependencyCall<'a> {
             .collect();
 
         Some(Self {
+            call,
             default_argument,
             keyword_arguments,
         })
@@ -237,10 +240,8 @@ fn check_parameter(checker: &Checker, parameter: &ast::Parameter, seen_default: 
                     .join(", ");
 
                 // Check if the default argument is ellipsis (...), which in FastAPI means "required"
-                let is_default_argument_ellipsis = matches!(
-                    dependency_call.default_argument.value(),
-                    ast::Expr::EllipsisLiteral(_)
-                );
+                let is_default_argument_ellipsis =
+                    dependency_call.default_argument.is_ellipsis_literal_expr();
 
                 if is_default_argument_ellipsis && seen_default {
                     // For ellipsis after a parameter with default, can't remove the default
@@ -264,10 +265,13 @@ fn check_parameter(checker: &Checker, parameter: &ast::Parameter, seen_default: 
                     // should remain required after conversion to Annotated
                     base_format
                 } else {
-                    // For actual default values, preserve them
-                    let default_value = checker
-                        .locator()
-                        .slice(dependency_call.default_argument.value().range());
+                    let default_value = unwrapped_call_argument(
+                        dependency_call.call,
+                        dependency_call.default_argument,
+                        Some(parameter.into()),
+                        checker.tokens(),
+                        checker.source(),
+                    );
                     format!("{base_format} = {default_value}")
                 }
             }

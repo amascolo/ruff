@@ -63,3 +63,72 @@ help: Replace with `typing.Annotated`
 22 |     return echo
    |
 note: This is an unsafe fix and may change runtime behavior
+
+FAST002 [*] FastAPI dependency without `Annotated`
+  --> FAST002_1.py:26:5
+   |
+24 | @app.get("/search")
+25 | def search(
+26 |     query: str = Query((default_query := "all"), description="Search term"),
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+27 |     limit: int = Query(default_limit := 10),
+28 |     tags: list = Query(tag for tag in ("a", "b")),
+   |
+help: Replace with `typing.Annotated`
+   |
+4  | from fastapi import FastAPI, Query
+5  + from typing import Annotated
+6  |
+--------------------------------------------------------------------------------
+26 | def search(
+   -     query: str = Query((default_query := "all"), description="Search term"),
+27 +     query: Annotated[str, Query(description="Search term")] = (default_query := "all"),
+28 |     limit: int = Query(default_limit := 10),
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+FAST002 [*] FastAPI dependency without `Annotated`
+  --> FAST002_1.py:27:5
+   |
+25 | def search(
+26 |     query: str = Query((default_query := "all"), description="Search term"),
+27 |     limit: int = Query(default_limit := 10),
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+28 |     tags: list = Query(tag for tag in ("a", "b")),
+29 | ):
+   |
+help: Replace with `typing.Annotated`
+   |
+4  | from fastapi import FastAPI, Query
+5  + from typing import Annotated
+6  |
+--------------------------------------------------------------------------------
+27 |     query: str = Query((default_query := "all"), description="Search term"),
+   -     limit: int = Query(default_limit := 10),
+28 +     limit: Annotated[int, Query()] = (default_limit := 10),
+29 |     tags: list = Query(tag for tag in ("a", "b")),
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+FAST002 [*] FastAPI dependency without `Annotated`
+  --> FAST002_1.py:28:5
+   |
+26 |     query: str = Query((default_query := "all"), description="Search term"),
+27 |     limit: int = Query(default_limit := 10),
+28 |     tags: list = Query(tag for tag in ("a", "b")),
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+29 | ):
+30 |     return query, limit, tags
+   |
+help: Replace with `typing.Annotated`
+   |
+4  | from fastapi import FastAPI, Query
+5  + from typing import Annotated
+6  |
+--------------------------------------------------------------------------------
+28 |     limit: int = Query(default_limit := 10),
+   -     tags: list = Query(tag for tag in ("a", "b")),
+29 +     tags: Annotated[list, Query()] = (tag for tag in ("a", "b")),
+30 | ):
+   |
+note: This is an unsafe fix and may change runtime behavior

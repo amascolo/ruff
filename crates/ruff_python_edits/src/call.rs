@@ -8,10 +8,10 @@ use ruff_text_size::Ranged;
 /// Preserve the argument's optional parentheses, including any comments inside them. Otherwise, add
 /// parentheses when needed for grouping, line continuation, or separation from adjacent tokens.
 /// Compound expressions can remain unparenthesized in expression statements, assignment or return
-/// values, and call arguments. In other contexts, including when `parent` is unknown, group them
-/// conservatively.
+/// values, parameter defaults, and call arguments. In other contexts, including when `parent` is
+/// unknown, group them conservatively.
 ///
-/// The parent can be the enclosing expression or statement, or an `Arguments` or `Keyword` node.
+/// The parent can be an expression, statement, `Arguments`, `Keyword`, or `Parameter`.
 ///
 /// Callers are responsible for determining whether removing the call is valid and whether discarding
 /// its other arguments or comments affects the applicability of a fix.
@@ -61,7 +61,8 @@ pub fn unwrapped_call_argument(
         AnyNodeRef::StmtExpr(ast::StmtExpr { value, .. })
         | AnyNodeRef::StmtAssign(ast::StmtAssign { value, .. }) => value.range() == call.range(),
         AnyNodeRef::StmtReturn(ast::StmtReturn { value, .. })
-        | AnyNodeRef::StmtAnnAssign(ast::StmtAnnAssign { value, .. }) => value
+        | AnyNodeRef::StmtAnnAssign(ast::StmtAnnAssign { value, .. })
+        | AnyNodeRef::Parameter(ast::Parameter { default: value, .. }) => value
             .as_ref()
             .is_some_and(|value| value.range() == call.range()),
         _ => false,
@@ -120,6 +121,7 @@ mod tests {
     #[test]
     fn call_unwrapping_preserves_context() -> Result<(), Box<dyn Error>> {
         for (source, expected) in [
+            ("def f(x=wrap(-1)): pass", "def f(x=-1): pass"),
             ("wrap(f if flag else g)()", "(f if flag else g)()"),
             (
                 "[x for x in wrap(a if flag else b)]",

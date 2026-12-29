@@ -514,6 +514,59 @@ help: Rewrite as bytes literal
 
 <!-- fmt:on -->
 
+## Parenthesized methods
+
+Parentheses around the `encode` method remain around the bytes literal, including when they
+allow implicit concatenation across lines.
+
+<!-- fmt:off -->
+
+```py
+# snapshot: unnecessary-encode-utf8
+print(("foo".encode)())
+# snapshot: unnecessary-encode-utf8
+((  # Keep this comment
+    "foo"
+    r"\n".encode
+))("utf-8")[0]
+```
+
+```snapshot
+error[UP012]: Unnecessary call to `encode` as UTF-8
+ --> src/mdtest_snippet.py:2:7
+  |
+2 | print(("foo".encode)())
+  |       ^^^^^^^^^^^^^^^^
+help: Rewrite as bytes literal
+  |
+1 | # snapshot: unnecessary-encode-utf8
+  - print(("foo".encode)())
+2 + print((b"foo"))
+3 | # snapshot: unnecessary-encode-utf8
+  |
+
+error[UP012]: Unnecessary call to `encode` as UTF-8
+ --> src/mdtest_snippet.py:4:1
+  |
+4 | / ((  # Keep this comment
+5 | |     "foo"
+6 | |     r"\n".encode
+7 | | ))("utf-8")[0]
+  | |___________^
+help: Rewrite as bytes literal
+  |
+4 | ((  # Keep this comment
+  -     "foo"
+  -     r"\n".encode
+  - ))("utf-8")[0]
+5 +     b"foo"
+6 +     br"\n"
+7 + ))[0]
+  |
+```
+
+<!-- fmt:on -->
+
 ## Formatted strings and encoding variables
 
 Ruff keeps a formatted string's `encode` call and removes an explicit UTF-8 encoding argument.

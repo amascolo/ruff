@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 
 use ruff_macros::{ViolationMetadata, derive_message_formats};
-use ruff_python_ast::token::{TokenKind, Tokens};
+use ruff_python_ast::token::{TokenKind, Tokens, parenthesized_range};
 use ruff_python_ast::{self as ast, Arguments, Expr, Keyword, StringLiteral, StringLiteralValue};
 use ruff_python_trivia::Cursor;
 use ruff_text_size::{Ranged, TextLen, TextRange};
@@ -146,6 +146,13 @@ fn replace_with_bytes_literal(locator: &Locator, call: &ast::ExprCall, tokens: &
             }
         }
         prev = token.end();
+    }
+
+    // In `("foo".encode)()`, the closing parenthesis follows the method name.
+    if call.start() < call.func.start()
+        && let Some(range) = parenthesized_range(call.func.as_ref().into(), call.into(), tokens)
+    {
+        replacement.push_str(locator.slice(TextRange::new(call.func.end(), range.end())));
     }
 
     Fix::safe_edit(Edit::range_replacement(

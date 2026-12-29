@@ -96,3 +96,17 @@ help: Insert 1 blank line before class docstring
 658 +
 659 |     "After this docstring there's a comment."  # priorities=1
     |
+
+D203 [*] 1 blank line required before class docstring
+   --> D.py:737:5
+    |
+735 |     class Inner:
+736 |         \
+737 |     """The continuation line determines the indentation."""
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Insert 1 blank line before class docstring
+    |
+735 |     class Inner:
+736 +
+737 |         \
+    |

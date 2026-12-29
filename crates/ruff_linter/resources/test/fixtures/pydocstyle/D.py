@@ -729,3 +729,21 @@ def line_continuation_chars():\
     """No fix should be offered for D201/D202 because of the line continuation chars."""\
 
     ...
+
+
+class _Outer:
+    class Inner:
+        \
+    """The continuation line determines the indentation."""
+
+
+class Continued:
+    # Keep the comment above the blank line.
+
+    \
+    \
+"""The docstring already has a blank line."""
+
+
+class Inline: \
+    """On the same logical line as the class header."""

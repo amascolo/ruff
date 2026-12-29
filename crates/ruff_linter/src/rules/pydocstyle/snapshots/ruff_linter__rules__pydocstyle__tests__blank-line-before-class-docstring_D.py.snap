@@ -30,3 +30,17 @@ help: Remove blank line(s) before class docstring
     -
 180 |     """TrailingSpace."""
     |
+
+D211 [*] No blank lines allowed before class docstring
+   --> D.py:745:1
+    |
+743 |     \
+744 |     \
+745 | """The docstring already has a blank line."""
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Remove blank line(s) before class docstring
+    |
+741 |     # Keep the comment above the blank line.
+    -
+742 |     \
+    |

@@ -1,6 +1,7 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
+use ruff_python_ast::token::TokenKind;
 use ruff_python_trivia::{PythonWhitespace, indentation_at_offset};
-use ruff_source_file::{Line, LineRanges, UniversalNewlineIterator};
+use ruff_source_file::{Line, UniversalNewlineIterator};
 use ruff_text_size::Ranged;
 use ruff_text_size::TextRange;
 
@@ -171,44 +172,37 @@ pub(crate) fn blank_before_after_class(checker: &Checker, docstring: &Docstring)
         return;
     };
 
-    // Special-case: the docstring is on the same line as the class. For example:
-    // ```python
-    // class PhotoMetadata: """Metadata about a photo."""
-    // ```
     let between_range = TextRange::new(class.start(), docstring.start());
-    if !checker.locator().contains_line_break(between_range) {
+    let mut tokens = checker.tokens().in_range(between_range).iter().rev();
+    // The indent token includes any line continuations before the docstring.
+    let Some(indent) = tokens.find(|token| token.kind() == TokenKind::Indent) else {
+        // The docstring is on the same logical line as the class header.
         return;
-    }
+    };
 
     if checker.is_rule_enabled(Rule::IncorrectBlankLineBeforeClassDocstring)
         || checker.is_rule_enabled(Rule::BlankLineBeforeClassDocstring)
     {
-        let mut lines = UniversalNewlineIterator::with_offset(
-            checker.locator().slice(between_range),
-            between_range.start(),
-        )
-        .rev();
-
         let mut blank_lines_before = 0usize;
-        let mut blank_lines_start = lines.next().map_or_default(|line| line.start());
+        let mut blank_lines_start = indent.start();
 
-        for line in lines {
-            if line.trim().is_empty() {
-                blank_lines_before += 1;
-                blank_lines_start = line.start();
-            } else {
-                break;
-            }
+        // Each pair of consecutive newline tokens encloses one blank line.
+        for newline in tokens
+            .take_while(|token| token.kind().is_any_newline())
+            .skip(1)
+        {
+            blank_lines_before += 1;
+            blank_lines_start = newline.end();
         }
 
         if checker.is_rule_enabled(Rule::BlankLineBeforeClassDocstring) {
             if blank_lines_before != 0 {
                 let mut diagnostic =
                     checker.report_diagnostic(BlankLineBeforeClassDocstring, docstring.range());
-                // Delete the blank line before the class.
+                // Delete the blank lines before the docstring.
                 diagnostic.set_fix(Fix::safe_edit(Edit::deletion(
                     blank_lines_start,
-                    docstring.line_start(),
+                    indent.start(),
                 )));
             }
         }
@@ -216,11 +210,11 @@ pub(crate) fn blank_before_after_class(checker: &Checker, docstring: &Docstring)
             if blank_lines_before != 1 {
                 let mut diagnostic = checker
                     .report_diagnostic(IncorrectBlankLineBeforeClassDocstring, docstring.range());
-                // Insert one blank line before the class.
+                // Insert one blank line before the docstring.
                 diagnostic.set_fix(Fix::safe_edit(Edit::replacement(
                     checker.stylist().line_ending().to_string(),
                     blank_lines_start,
-                    docstring.line_start(),
+                    indent.start(),
                 )));
             }
         }

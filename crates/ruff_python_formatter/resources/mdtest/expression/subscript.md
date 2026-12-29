@@ -123,8 +123,8 @@ lower bound on the slice.
 )[1:]
 ```
 
-A trailing comment before `[` follows the indexed expression to the next line break. In the
-second example, that break comes just before the lower bound.
+In a slice, comments between the indexed expression and `[` move inside the brackets on their
+own lines, before any comment on `[`.
 
 ```py
 x = (
@@ -134,7 +134,10 @@ x = (
 ```
 
 ```py {data-mdtest="snapshot"}
-x = items[:]  # comment
+x = items[
+    # comment
+    :
+]
 ```
 
 ```py
@@ -145,7 +148,76 @@ x = (
 ```
 
 ```py {data-mdtest="snapshot"}
-x = items[  # comment
+x = items[
+    # comment
     1:
+]
+```
+
+```py
+x = (
+    items  # first
+    [  # second
+        :
+    ]
+)
+```
+
+```py {data-mdtest="snapshot"}
+x = items[
+    # first
+    # second
+    :
+]
+```
+
+Keeping the comment with the slice lets a parenthesized list use the same layout on both passes.
+
+```py
+x = (([1, 2, 3,])  # comment
+    [1:])
+```
+
+```py {data-mdtest="snapshot"}
+# --- stable
+x = (
+    [
+        1,
+        2,
+        3,
+    ]
+)[
+    # comment
+    1:
+]
+
+# --- preview
+x = ([
+    1,
+    2,
+    3,
+])[
+    # comment
+    1:
+]
+```
+
+A parenthesized lower bound keeps the leading comment on both passes.
+
+```py
+x = (items  # comment
+    [([1, 2, 3,]):])
+```
+
+```py {data-mdtest="snapshot"}
+x = items[
+    # comment
+    (
+        [
+            1,
+            2,
+            3,
+        ]
+    ) :
 ]
 ```

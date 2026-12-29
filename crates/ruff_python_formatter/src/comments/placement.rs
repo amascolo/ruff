@@ -195,6 +195,29 @@ fn handle_enclosed_comment<'a>(
             handle_trailing_expression_starred_star_end_of_line_comment(comment, starred, context)
         }
         AnyNodeRef::ExprSubscript(expr_subscript) => {
+            let value_end = expr_subscript.value.end();
+            if comment.end() <= value_end {
+                return CommentPlacement::Default(comment);
+            }
+
+            // Keep comments on opposite sides of `[` in source order. Without a lower
+            // bound, they lead the slice itself instead of dangling before the colon.
+            if let Expr::Slice(slice) = expr_subscript.slice.as_ref()
+                && comment.end() <= slice.start()
+                && let Some((bracket, before)) = context.tokens.split_last()
+                && bracket.kind() == TokenKind::Lsqb
+                && context.trivia.comments().intersects(TextRange::new(
+                    before.last().map_or(value_end, Ranged::end),
+                    bracket.start(),
+                ))
+            {
+                return if let Some(lower) = slice.lower.as_deref() {
+                    CommentPlacement::leading(lower, comment)
+                } else {
+                    CommentPlacement::leading(slice, comment)
+                };
+            }
+
             if comment.line_position().is_end_of_line()
                 && source[TextRange::up_to(comment.start())]
                     .trim_whitespace_end()
@@ -209,14 +232,7 @@ fn handle_enclosed_comment<'a>(
                 return CommentPlacement::dangling(expr_subscript, comment);
             }
 
-            // Use default placement for comments before `[`.
-            if let Expr::Slice(expr_slice) = expr_subscript.slice.as_ref()
-                && (comment.start() >= expr_slice.start()
-                    || context
-                        .tokens_before(&comment)
-                        .iter()
-                        .any(|token| token.kind() == TokenKind::Lsqb))
-            {
+            if let Expr::Slice(expr_slice) = expr_subscript.slice.as_ref() {
                 handle_slice_comments(comment, expr_slice, context)
             } else {
                 CommentPlacement::Default(comment)

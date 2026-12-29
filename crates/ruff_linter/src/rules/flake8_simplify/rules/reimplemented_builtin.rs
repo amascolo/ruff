@@ -99,6 +99,11 @@ pub(crate) fn convert_for_loop_to_any_all(checker: &Checker, stmt: &Stmt) {
         return;
     }
 
+    // Python forbids assignment expressions anywhere in a comprehension's iterable.
+    if any_over_expr(loop_.iter, &Expr::is_named_expr) {
+        return;
+    }
+
     match (loop_.return_value, terminal.return_value) {
         // Replace with `any`.
         (true, false) => {

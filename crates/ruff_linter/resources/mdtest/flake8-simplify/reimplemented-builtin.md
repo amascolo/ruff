@@ -546,6 +546,27 @@ def f():
     return False
 ```
 
+## Assignment expressions in the iterable
+
+Python forbids assignment expressions in a generator's iterable, even inside a function call.
+
+```py
+def f():
+    # OK
+    for x in (items := get_items()):
+        if check(x):
+            return True
+    return False
+
+
+def f():
+    # OK
+    for x in range(n := size()):
+        if check(x):
+            return False
+    return True
+```
+
 ## Inverted all conditions
 
 Membership and ordering comparisons are inverted in the generated `all` condition. The length

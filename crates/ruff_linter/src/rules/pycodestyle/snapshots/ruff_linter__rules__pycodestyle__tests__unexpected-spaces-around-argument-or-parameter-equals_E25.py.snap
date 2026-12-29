@@ -202,3 +202,38 @@ help: Remove whitespace
 23 +     biz ='foo'
 24 |     )
    |
+
+E251 [*] Unexpected spaces around keyword / parameter equals
+   --> E25.py:99:6
+    |
+ 97 | def add(
+ 98 |     a  # First operand
+ 99 |     = 0,
+    |      ^
+100 |     b  # Second operand
+101 |     =1,
+    |
+help: Remove whitespace
+    |
+98  |     a  # First operand
+    -     = 0,
+99  +     =0,
+100 |     b  # Second operand
+    |
+
+E251 [*] Unexpected spaces around keyword / parameter equals
+   --> E25.py:108:6
+    |
+106 | add(
+107 |     a  # Override the default
+108 |     = 42,
+    |      ^
+109 | )
+    |
+help: Remove whitespace
+    |
+107 |     a  # Override the default
+    -     = 42,
+108 +     =42,
+109 | )
+    |

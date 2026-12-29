@@ -91,3 +91,19 @@ type B = Annotated[
 type C = Annotated[
     int, lambda a: ..., lambda a=1: ...
 ]
+
+
+# Preserve the newline after a comment before the equals sign.
+def add(
+    a  # First operand
+    = 0,
+    b  # Second operand
+    =1,
+):
+    return a + b
+
+
+add(
+    a  # Override the default
+    = 42,
+)

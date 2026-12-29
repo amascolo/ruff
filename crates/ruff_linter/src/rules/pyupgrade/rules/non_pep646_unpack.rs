@@ -1,4 +1,5 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
+use ruff_python_ast::token::parenthesized_range;
 use ruff_python_ast::{Expr, ExprSubscript, PythonVersion};
 use ruff_python_semantic::SemanticModel;
 
@@ -45,7 +46,7 @@ use crate::{Edit, Fix, FixAvailability, Violation};
 pub(crate) struct NonPEP646Unpack;
 
 impl Violation for NonPEP646Unpack {
-    const FIX_AVAILABILITY: FixAvailability = FixAvailability::Always;
+    const FIX_AVAILABILITY: FixAvailability = FixAvailability::Sometimes;
 
     #[derive_message_formats]
     fn message(&self) -> String {
@@ -95,10 +96,31 @@ pub(crate) fn use_pep646_unpack(checker: &Checker, expr: &ExprSubscript) {
     }
 
     let mut diagnostic = checker.report_diagnostic(NonPEP646Unpack, *range);
-    diagnostic.set_fix(Fix::unsafe_edit(Edit::range_replacement(
-        format!("*{}", checker.locator().slice(slice.as_ref())),
-        *range,
-    )));
+
+    // Complex annotations lose the subscript's range. Deferred lambdas can also
+    // leave us with the enclosing string token instead of the annotation's tokens.
+    let tokens = checker.tokens();
+    if checker.semantic().in_complex_string_type_definition()
+        || tokens.token_range(range.start()).start() < range.start()
+    {
+        return;
+    }
+
+    // A star must precede any grouping parentheses, e.g. `Generic[*(Shape)]`.
+    let operand = checker.locator().slice(slice.as_ref());
+    let fix = if let Some(grouped) = parenthesized_range(
+        expr.into(),
+        checker.semantic().current_statement().into(),
+        tokens,
+    ) {
+        Fix::unsafe_edits(
+            Edit::insertion("*".to_string(), grouped.start()),
+            [Edit::range_replacement(operand.to_string(), *range)],
+        )
+    } else {
+        Fix::unsafe_edit(Edit::range_replacement(format!("*{operand}"), *range))
+    };
+    diagnostic.set_fix(fix);
 }
 
 /// Determine whether the [`ExprSubscript`] is in a subscript index (e.g., `Generic[Unpack[int]]`).

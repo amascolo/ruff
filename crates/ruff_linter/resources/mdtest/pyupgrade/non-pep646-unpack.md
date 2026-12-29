@@ -153,3 +153,145 @@ def f() -> object:
 # OK
 def f(x: Unpack[int]) -> object: ...
 ```
+
+## Parenthesized unpacking
+
+The star goes outside the grouping parentheses, including when they contain a comment.
+
+<!-- fmt:off -->
+
+```py
+from typing import Generic, TypeVarTuple, Unpack
+
+Shape = TypeVarTuple("Shape")
+
+
+# snapshot: non-pep646-unpack
+class C(Generic[(Unpack[Shape]  # Keep this comment.
+)]):
+    pass
+```
+
+```snapshot
+error[UP044]: Use `*` for unpacking
+ --> src/mdtest_snippet.py:7:18
+  |
+7 | class C(Generic[(Unpack[Shape]  # Keep this comment.
+  |                  ^^^^^^^^^^^^^
+help: Convert to `*` for unpacking
+  |
+6 | # snapshot: non-pep646-unpack
+  - class C(Generic[(Unpack[Shape]  # Keep this comment.
+7 + class C(Generic[*(Shape  # Keep this comment.
+8 | )]):
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+```py
+# snapshot: non-pep646-unpack
+def f(*args: ((Unpack[tuple[int, ...]]))):
+    pass
+```
+
+```snapshot
+error[UP044]: Use `*` for unpacking
+  --> src/mdtest_snippet.py:11:16
+   |
+11 | def f(*args: ((Unpack[tuple[int, ...]]))):
+   |                ^^^^^^^^^^^^^^^^^^^^^^^
+help: Convert to `*` for unpacking
+   |
+10 | # snapshot: non-pep646-unpack
+   - def f(*args: ((Unpack[tuple[int, ...]]))):
+11 + def f(*args: *((tuple[int, ...]))):
+12 |     pass
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+Parentheses around the entire tuple still enclose the star.
+
+```py
+# snapshot: non-pep646-unpack
+values: tuple[((Unpack[Shape]), int)]
+```
+
+```snapshot
+error[UP044]: Use `*` for unpacking
+  --> src/mdtest_snippet.py:14:17
+   |
+14 | values: tuple[((Unpack[Shape]), int)]
+   |                 ^^^^^^^^^^^^^
+help: Convert to `*` for unpacking
+   |
+13 | # snapshot: non-pep646-unpack
+   - values: tuple[((Unpack[Shape]), int)]
+14 + values: tuple[(*(Shape), int)]
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->
+
+## String annotations
+
+Ruff reports `Unpack` in a concatenated string but cannot reliably locate the text to replace.
+
+<!-- fmt:off -->
+
+```py
+import typing
+
+x: "tuple[(typing.Unpack[" "typing.Tuple[typing.Any, ...]])]"  # snapshot: non-pep646-unpack
+```
+
+```snapshot
+error[UP044]: Use `*` for unpacking
+ --> src/mdtest_snippet.py:3:4
+  |
+3 | x: "tuple[(typing.Unpack[" "typing.Tuple[typing.Any, ...]])]"  # snapshot: non-pep646-unpack
+  |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Convert to `*` for unpacking
+```
+
+<!-- fmt:on -->
+
+In a simple string, Ruff can place the star before the parentheses.
+
+```py
+# snapshot: non-pep646-unpack
+y: "tuple[(typing.Unpack[tuple[int, ...]])]"
+```
+
+```snapshot
+error[UP044]: Use `*` for unpacking
+ --> src/mdtest_snippet.py:5:12
+  |
+5 | y: "tuple[(typing.Unpack[tuple[int, ...]])]"
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Convert to `*` for unpacking
+  |
+4 | # snapshot: non-pep646-unpack
+  - y: "tuple[(typing.Unpack[tuple[int, ...]])]"
+5 + y: "tuple[*(tuple[int, ...])]"
+6 | # snapshot: non-pep646-unpack
+  |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+Ruff also omits the fix inside a lambda in a quoted annotation.
+
+```py
+# snapshot: non-pep646-unpack
+z: "typing.Annotated[int, lambda: tuple[(typing.Unpack[tuple[int, ...]])]]"
+```
+
+```snapshot
+error[UP044]: Use `*` for unpacking
+ --> src/mdtest_snippet.py:7:42
+  |
+7 | z: "typing.Annotated[int, lambda: tuple[(typing.Unpack[tuple[int, ...]])]]"
+  |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: Convert to `*` for unpacking
+```

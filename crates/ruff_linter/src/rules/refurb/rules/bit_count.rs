@@ -1,7 +1,9 @@
 use ruff_macros::{ViolationMetadata, derive_message_formats};
 use ruff_python_ast::PythonVersion;
 use ruff_python_ast::{self as ast, Expr, ExprAttribute, ExprCall};
+use ruff_python_edits::needs_line_continuation;
 use ruff_python_semantic::analyze::type_inference::{NumberLike, PythonType, ResolvedPythonType};
+use ruff_source_file::LineRanges;
 use ruff_text_size::Ranged;
 
 use crate::checkers::ast::Checker;
@@ -118,6 +120,11 @@ pub(crate) fn bit_count(checker: &Checker, call: &ExprCall) {
         return;
     }
 
+    // Expressions in complex string annotations share the range of the entire string.
+    if checker.semantic().in_complex_string_type_definition() {
+        return;
+    }
+
     // If is a starred expression, it returns.
     if arg.is_starred_expr() {
         return;
@@ -125,8 +132,8 @@ pub(crate) fn bit_count(checker: &Checker, call: &ExprCall) {
     // Extract, e.g., `x` in `bin(x)`.
     let literal_text = checker.locator().slice(arg);
 
-    // If we're calling a method on an integer, or an expression with lower precedence, parenthesize
-    // it.
+    // Parenthesize decimal integers, lower-precedence expressions, and arguments that rely on
+    // the parentheses of `bin()` for implicit line continuation.
     let parenthesize = match arg {
         Expr::NumberLiteral(ast::ExprNumberLiteral { .. }) => {
             let mut chars = literal_text.chars();
@@ -159,17 +166,23 @@ pub(crate) fn bit_count(checker: &Checker, call: &ExprCall) {
         | Expr::Generator(_)
         | Expr::IpyEscapeCommand(_) => true,
 
-        Expr::Call(_)
-        | Expr::Dict(_)
+        Expr::Call(_) | Expr::Attribute(_) | Expr::Subscript(_) => {
+            // Deferred lambda bodies may no longer have access to the annotation's tokens.
+            if checker.semantic().in_string_type_definition() {
+                checker.locator().contains_line_break(arg.range())
+            } else {
+                needs_line_continuation(arg, checker.tokens(), checker.source())
+            }
+        }
+
+        Expr::Dict(_)
         | Expr::Set(_)
         | Expr::ListComp(_)
         | Expr::SetComp(_)
         | Expr::DictComp(_)
         | Expr::BooleanLiteral(_)
         | Expr::NoneLiteral(_)
-        | Expr::EllipsisLiteral(_)
-        | Expr::Attribute(_)
-        | Expr::Subscript(_) => false,
+        | Expr::EllipsisLiteral(_) => false,
     };
 
     // check if the fix is safe or not

@@ -199,3 +199,86 @@ count = ten().bit_count()  # OK
 count = bin(*[123]).count("1")  # OK
 count = bin(*(123)).count("1")  # OK
 ```
+
+## Multiline arguments
+
+The fix preserves implicit line continuation when removing `bin()`. Line breaks inside a nested
+call's own parentheses need no additional parentheses.
+
+<!-- fmt:off -->
+
+```py
+# error: [bit-count]
+count = bin(flags
+    .value).count("1")
+# error: [bit-count]
+count = bin(values
+    [0]).count("1")
+
+count = bin(ten  # snapshot: bit-count
+    ()).count("1")
+count = bin(int(  # snapshot: bit-count
+    "10"
+)).count("1")
+```
+
+```snapshot
+error[FURB161]: Use of `bin(...).count('1')`
+ --> src/mdtest_snippet.py:8:9
+  |
+8 |   count = bin(ten  # snapshot: bit-count
+  |  _________^
+9 | |     ()).count("1")
+  | |__________________^
+help: Replace with `.bit_count()`
+   |
+7  |
+   - count = bin(ten  # snapshot: bit-count
+   -     ()).count("1")
+8  + count = (ten  # snapshot: bit-count
+9  +     ()).bit_count()
+10 | count = bin(int(  # snapshot: bit-count
+   |
+note: This is an unsafe fix and may change runtime behavior
+
+error[FURB161]: Use of `bin(...).count('1')`
+  --> src/mdtest_snippet.py:10:9
+   |
+10 |   count = bin(int(  # snapshot: bit-count
+   |  _________^
+11 | |     "10"
+12 | | )).count("1")
+   | |_____________^
+help: Replace with `.bit_count()`
+   |
+9  |     ()).count("1")
+   - count = bin(int(  # snapshot: bit-count
+10 + count = int(  # snapshot: bit-count
+11 |     "10"
+   - )).count("1")
+12 + ).bit_count()
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->
+
+## String annotations
+
+The rule skips escaped or concatenated annotations because it cannot locate the argument in the
+source. It can still fix a multiline call inside a simple string annotation.
+
+<!-- fmt:off -->
+
+```py
+x: (
+    "bin(foo.bar)"
+    ".count('1')"
+)  # OK
+
+# error: [bit-count]
+y: """lambda: bin(a
+    .b).count('1')"""
+```
+
+<!-- fmt:on -->

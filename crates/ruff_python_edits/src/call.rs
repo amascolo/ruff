@@ -67,21 +67,8 @@ pub fn unwrapped_call_argument(
         _ => false,
     });
 
-    // Newlines inside the argument's own delimiters do not need the outer call's parentheses.
-    // For example, `f(\n1)` can stand alone, but `math\n.floor(1)` cannot.
-    let mut needs_line_continuation = false;
-    if source.contains_line_break(argument.range()) {
-        let mut argument_tokens = TokenIterWithContext::new(tokens.in_range(argument.range()));
-        while let Some(token) = argument_tokens.next() {
-            if token.kind().is_any_newline() && !argument_tokens.in_parenthesized_context() {
-                needs_line_continuation = true;
-                break;
-            }
-        }
-    }
-
     let needs_parens = needs_boundary_parens
-        || needs_line_continuation
+        || needs_line_continuation(argument, tokens, source)
         || (OperatorPrecedence::from(argument) < OperatorPrecedence::CallAttribute
             && !parent_allows_unparenthesized)
         || matches!(
@@ -104,6 +91,22 @@ pub fn unwrapped_call_argument(
     } else {
         argument_source.to_string()
     }
+}
+
+/// Returns whether an expression relies on surrounding delimiters for implicit line continuation.
+/// For example, `f(\n1)` can stand alone, but `math\n.floor(1)` cannot.
+pub fn needs_line_continuation(expr: &Expr, tokens: &Tokens, source: &str) -> bool {
+    if !source.contains_line_break(expr.range()) {
+        return false;
+    }
+
+    let mut tokens = TokenIterWithContext::new(tokens.in_range(expr.range()));
+    while let Some(token) = tokens.next() {
+        if token.kind().is_any_newline() && !tokens.in_parenthesized_context() {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(test)]

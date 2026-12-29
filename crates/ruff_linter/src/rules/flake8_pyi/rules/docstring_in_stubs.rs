@@ -5,6 +5,7 @@ use ruff_text_size::Ranged;
 use crate::checkers::ast::{Checker, DocstringState, ExpectedDocstringKind};
 use crate::codes::Category;
 use crate::docstrings::extraction::docstring_from;
+use crate::fix::edits::delete_stmt_with_semicolon;
 use crate::{AlwaysFixableViolation, Edit, Fix};
 
 /// ## What it does
@@ -65,10 +66,11 @@ pub(crate) fn docstring_in_stubs(checker: &Checker, body: &[Stmt]) {
         return;
     };
 
-    let edit = if body.len() == 1 {
-        Edit::range_replacement("...".to_string(), docstring_range)
+    let edit = if let [stmt, _, ..] = body {
+        delete_stmt_with_semicolon(stmt, checker.locator())
+            .unwrap_or_else(|| Edit::range_deletion(docstring_range))
     } else {
-        Edit::range_deletion(docstring_range)
+        Edit::range_replacement("...".to_string(), docstring_range)
     };
 
     let isolation_level = Checker::isolation(checker.semantic().current_statement_id());

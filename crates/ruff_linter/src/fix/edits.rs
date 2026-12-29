@@ -47,9 +47,8 @@ pub(crate) fn delete_stmt(
         // it with a `pass`.
         Edit::range_replacement("pass".to_string(), stmt.range())
     } else {
-        if let Some(semicolon) = trailing_semicolon(stmt.end(), locator) {
-            let next = next_stmt_break(semicolon, locator);
-            Edit::deletion(stmt.start(), next)
+        if let Some(edit) = delete_stmt_with_semicolon(stmt, locator) {
+            edit
         } else if has_leading_content(stmt.start(), locator.contents()) {
             Edit::range_deletion(stmt.range())
         } else if let Some(start) =
@@ -61,6 +60,13 @@ pub(crate) fn delete_stmt(
             Edit::range_deletion(range)
         }
     }
+}
+
+/// If a semicolon follows the statement, return an edit that deletes both.
+pub(crate) fn delete_stmt_with_semicolon(stmt: &Stmt, locator: &Locator) -> Option<Edit> {
+    let semicolon = trailing_semicolon(stmt.end(), locator)?;
+    let next = next_stmt_break(semicolon, locator);
+    Some(Edit::deletion(stmt.start(), next))
 }
 
 /// Generate a [`Edit`] to delete a comment (for example: a `noqa` directive).

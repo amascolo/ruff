@@ -115,3 +115,93 @@ help: Replace `yield` with `return`
    |
 note: This is an unsafe fix and may change runtime behavior
 ```
+
+## Parenthesized yield expressions
+
+The fix places `return` outside the parentheses so comments and line breaks can stay in place.
+
+<!-- fmt:off -->
+
+```py
+import pytest
+
+
+@pytest.fixture
+def resource():
+    # snapshot: pytest-useless-yield-fixture
+    (  # Before the yield
+        yield acquire_resource()  # After the value
+    )
+
+
+@pytest.fixture
+def first_resource():
+    # snapshot: pytest-useless-yield-fixture
+    (yield
+     resources[0])
+```
+
+```snapshot
+error[PT022]: No teardown in fixture `resource`, use `return` instead of `yield`
+ --> src/mdtest_snippet.py:7:5
+  |
+7 | /     (  # Before the yield
+8 | |         yield acquire_resource()  # After the value
+9 | |     )
+  | |_____^
+help: Replace `yield` with `return`
+  |
+6 |     # snapshot: pytest-useless-yield-fixture
+  -     (  # Before the yield
+  -         yield acquire_resource()  # After the value
+7 +     return (  # Before the yield
+8 +         acquire_resource()  # After the value
+9 |     )
+  |
+note: This is an unsafe fix and may change runtime behavior
+
+error[PT022]: No teardown in fixture `first_resource`, use `return` instead of `yield`
+  --> src/mdtest_snippet.py:15:5
+   |
+15 | /     (yield
+16 | |      resources[0])
+   | |__________________^
+help: Replace `yield` with `return`
+   |
+14 |     # snapshot: pytest-useless-yield-fixture
+   -     (yield
+15 +     return (
+16 |      resources[0])
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+The fix uses `None` for a bare `yield` to avoid returning an empty tuple.
+
+```py
+@pytest.fixture
+def empty():
+    # snapshot: pytest-useless-yield-fixture
+    (\
+        yield)
+```
+
+```snapshot
+error[PT022]: No teardown in fixture `empty`, use `return` instead of `yield`
+  --> src/mdtest_snippet.py:20:5
+   |
+20 | /     (\
+21 | |         yield)
+   | |______________^
+help: Replace `yield` with `return`
+   |
+19 |     # snapshot: pytest-useless-yield-fixture
+   -     (\
+   -         yield)
+20 +     return (\
+21 +         None)
+   |
+note: This is an unsafe fix and may change runtime behavior
+```
+
+<!-- fmt:on -->

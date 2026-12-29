@@ -7,6 +7,7 @@ use ruff_python_ast::visitor;
 use ruff_python_ast::visitor::Visitor;
 use ruff_python_ast::{self as ast, Expr, Parameters, Stmt};
 use ruff_python_semantic::analyze::visibility::is_abstract;
+use ruff_python_trivia::leading_indentation;
 use ruff_source_file::LineRanges;
 use ruff_text_size::Ranged;
 use ruff_text_size::{TextLen, TextRange};
@@ -835,9 +836,9 @@ fn check_fixture_returns(checker: &Checker, name: &str, body: &[Stmt], returns: 
         let Stmt::Expr(ast::StmtExpr { value, .. }) = stmt else {
             return;
         };
-        if !value.is_yield_expr() {
+        let Some(yield_expr) = value.as_yield_expr() else {
             return;
-        }
+        };
         if visitor.yield_statements.len() != 1 {
             return;
         }
@@ -847,10 +848,24 @@ fn check_fixture_returns(checker: &Checker, name: &str, body: &[Stmt], returns: 
             },
             stmt.range(),
         );
-        let yield_edit = Edit::range_replacement(
-            "return".to_string(),
-            TextRange::at(stmt.start(), "yield".text_len()),
-        );
+        let keyword = TextRange::at(yield_expr.start(), "yield".text_len());
+        let yield_edit = if stmt.start() == keyword.start() {
+            Edit::range_replacement("return".to_string(), keyword)
+        } else {
+            // Keep the parentheses around the value, since `return` is a statement.
+            let locator = checker.locator();
+            let prefix = locator.slice(TextRange::new(stmt.start(), keyword.start()));
+            if yield_expr.value.is_some() {
+                let spaces = leading_indentation(locator.after(keyword.end()));
+                Edit::replacement(
+                    format!("return {prefix}"),
+                    stmt.start(),
+                    keyword.end() + spaces.text_len(),
+                )
+            } else {
+                Edit::replacement(format!("return {prefix}None"), stmt.start(), keyword.end())
+            }
+        };
         let return_type_edit = returns.and_then(|returns| {
             let ast::ExprSubscript { value, slice, .. } = returns.as_subscript_expr()?;
             let ast::ExprTuple { elts, .. } = slice.as_tuple_expr()?;
